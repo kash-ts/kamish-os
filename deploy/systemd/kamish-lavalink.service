@@ -1,0 +1,15 @@
+[Unit]
+Description=Kamish Lavalink v4 Audio Search Node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/kamish/lavalink
+ExecStart=/usr/bin/java -Xmx256m -Xms64m -XX:+UseSerialGC -jar /opt/kamish/lavalink/Lavalink.jar --spring.config.location=file:/opt/kamish/lavalink/application.yml
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

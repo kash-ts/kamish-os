@@ -1,0 +1,13 @@
+[Unit]
+Description=Kamish BlueALSA A2DP playback bridge to ALSA default
+Requires=kamish-bluealsa.service
+After=kamish-bluealsa.service sound.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/bluealsa-aplay --pcm=default --volume=software --profile-a2dp 00:00:00:00:00:00
+Restart=always
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

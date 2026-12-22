@@ -1,0 +1,15 @@
+[Unit]
+Description=Kamish BlueALSA daemon (A2DP Sink + optional Source, no HFP/HSP)
+Documentation=man:bluealsad(8)
+Requires=bluetooth.service
+After=bluetooth.service sound.target
+
+[Service]
+Type=dbus
+BusName=org.bluealsa
+ExecStart=/usr/bin/bluealsad -S --profile=a2dp-sink --profile=a2dp-source --initial-volume=50 --keep-alive=0.5 --a2dp-volume
+Restart=always
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

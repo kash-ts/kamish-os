@@ -1,0 +1,30 @@
+[Unit]
+Description=Kamish OS Smart Speaker Daemon
+After=network.target sound.target NetworkManager.service bluetooth.service
+Wants=kamish-lavalink.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/kamish
+Environment=RUST_LOG=kamishd=info,tower_http=info
+Environment=PORT=8080
+Environment=KAMISH_DB_URL=sqlite:///var/lib/kamish/kamish.db?mode=rwc
+Environment=KAMISH_DIST_DIR=/opt/kamish/dist
+Environment=KAMISH_STATE_DIR=/var/lib/kamish
+Environment=KAMISH_RUNTIME_DIR=/run/kamish
+Environment=KAMISH_STT_ENGINE=auto
+Environment=KAMISH_SHERPA_MODEL=/opt/kamish/models/sherpa-onnx-nemo-ctc-giga-am-v2-russian-2025-04-19
+Environment=KAMISH_SILERO_VAD_MODEL=/opt/kamish/models/silero_vad.onnx
+Environment=KAMISH_VOSK_MODEL=/opt/kamish/models/vosk-model-small-ru-0.22
+Environment=KAMISH_SILERO_MODEL=/opt/kamish/models/v5_ru.pt
+Environment=KAMISH_SPEECH_PYTHON=/opt/kamish/venv/bin/python3
+Environment=KAMISH_SPEECH_WORKERS=/opt/kamish/workers
+Environment=KAMISH_AUTOSTART_CAPTURE=1
+Environment=KAMISH_VOICE_AI_ENABLED=0
+ExecStart=/opt/kamish/bin/kamishd
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

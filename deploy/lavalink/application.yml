@@ -64,7 +64,7 @@ plugins:
       spotify: false
       applemusic: false
       deezer: false
-      yandexmusic: true
+      yandexmusic: false
       flowerytts: false
       youtube: false
     yandexmusic:
