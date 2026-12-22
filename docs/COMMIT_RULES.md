@@ -10,17 +10,17 @@ Do NOT inflate commits: never artificially fragment a single cohesive change int
 
 1. `git status` + `git diff` — inspect all changed/new files.
 2. Group changed files by logical purpose (feature, fix, deps, docs, style, config).
-3. For each group: `git add <specific files>` → `git commit -m "<msg>"`.
+3. For each group: `git add <specific files>` -> `git commit -m "<msg>"`.
 4. Repeat until all groups committed. Never skip grouping step even for small tasks.
 
 ## Grouping rule
 
-Unrelated changes → separate commits. Example: bug fix + dependency bump + formatting
+Unrelated changes -> separate commits. Example: bug fix + dependency bump + formatting
 = 3 commits, 3 separate `git add` calls, not 1.
 
 If a single feature needs multiple commits: one commit = `feat`, rest = `chore`/`refactor`/etc.
 
-If unsure which group a file belongs to → ask user. Do not guess.
+If unsure which group a file belongs to -> ask user. Do not guess.
 
 ## Message format (Conventional Commits)
 
@@ -33,7 +33,7 @@ If unsure which group a file belongs to → ask user. Do not guess.
 
 * description: present tense, lowercase start, no trailing period.
 * scope: optional, module/file/feature name in parentheses.
-* BREAKING CHANGE: → footer `BREAKING CHANGE: <desc>` or `!` after type/scope.
+* BREAKING CHANGE: -> footer `BREAKING CHANGE: <desc>` or `!` after type/scope.
 
 ## Types
 
@@ -56,7 +56,7 @@ If unsure which group a file belongs to → ask user. Do not guess.
 
 * Confirm `git add` file list matches exactly one logical group.
 * Confirm commit type matches the actual change (not "chore" for everything).
-* If touching `build.gradle*`, `libs.versions.toml` → type is `deps` or `build`, never `feat`/`fix`.
+* If touching `build.gradle*`, `libs.versions.toml` -> type is `deps` or `build`, never `feat`/`fix`.
 
 ## Forbidden
 
@@ -65,4 +65,3 @@ If unsure which group a file belongs to → ask user. Do not guess.
 * Artificially inflating commits by splitting a single cohesive change into excessive micro-commits.
 * Vague messages: "update", "changes", "wip", "fix stuff".
 * Committing without prior `git status`/`git diff` check.
-
