@@ -76,12 +76,18 @@ export interface BluetoothDevice {
   name: string;
   paired: boolean;
   connected: boolean;
+  audio_source?: boolean;
+  audio_sink?: boolean;
 }
 
 export interface BluetoothStatus {
   available: boolean;
   powered: boolean;
   discoverable: boolean;
+  a2dp_sink_ready?: boolean;
+  avrcp_ready?: boolean;
+  hfp_disabled?: boolean;
+  device_class?: string | null;
   devices: BluetoothDevice[];
 }
 
@@ -237,6 +243,7 @@ export interface SmartDevice {
   room: string;
   aliases: string[];
   category: string;
+  type_label: string;
   power_dp: string;
   configured: boolean;
   capabilities: {
@@ -267,6 +274,11 @@ export interface SmartScene {
   name: string;
   aliases: string[];
   actions: SceneAction[];
+}
+
+export interface SmartRoom {
+  id: string;
+  name: string;
 }
 
 export interface TuyaCloudStatus {

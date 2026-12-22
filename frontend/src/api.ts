@@ -13,6 +13,7 @@ import type {
   Reminder,
   SmartDevice,
   SmartGateway,
+  SmartRoom,
   SmartScene,
   SystemTimeInfo,
   Track,
@@ -369,5 +370,28 @@ export const api = {
   shActivateScene: (id: string) =>
     req<SmartScene>(`/api/smarthome/scenes/${encodeURIComponent(id)}/activate`, {
       method: 'POST',
+    }),
+  shRooms: () => req<{ rooms: SmartRoom[] }>('/api/smarthome/rooms'),
+  shCreateRoom: (name: string) =>
+    req<SmartRoom>('/api/smarthome/rooms', {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    }),
+  shDeleteRoom: (id: string) =>
+    req<{ deleted: string }>(`/api/smarthome/rooms/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  shRoomPower: (room: string, on: boolean) =>
+    req<{ room: string; count: number; on: boolean }>(
+      `/api/smarthome/rooms/${encodeURIComponent(room)}/power`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ on }),
+      },
+    ),
+  shPowerAll: (on: boolean) =>
+    req<{ count: number; on: boolean }>('/api/smarthome/power-all', {
+      method: 'POST',
+      body: JSON.stringify({ on }),
     }),
 };
