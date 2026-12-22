@@ -6,23 +6,21 @@ on:
     paths:
       - "crates/**"
       - "database/**"
-      - "firmware/**"
+      - "frontend/**"
+      - "deploy/**"
       - "scripts/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "package.json"
-      - "package-lock.json"
       - ".github/workflows/build-firmware.yml"
   pull_request:
     paths:
       - "crates/**"
       - "database/**"
-      - "firmware/**"
+      - "frontend/**"
+      - "deploy/**"
       - "scripts/**"
       - "Cargo.toml"
       - "Cargo.lock"
-      - "package.json"
-      - "package-lock.json"
       - ".github/workflows/build-firmware.yml"
 
 permissions:
@@ -52,11 +50,11 @@ jobs:
           cache: true
 
       - name: Install frontend dependencies
-        working-directory: crates/kamish-web/frontend
+        working-directory: frontend
         run: npm ci
 
       - name: Build frontend
-        working-directory: crates/kamish-web/frontend
+        working-directory: frontend
         run: npm run build
 
       - name: Check, test, and format
@@ -65,38 +63,19 @@ jobs:
           cargo test --workspace
           cargo fmt --all -- --check
 
-      - name: Cross-compile release binaries
+      - name: Cross-compile release binary
         env:
           CARGO_BUILD_TARGET: aarch64-unknown-linux-gnu
           CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
         run: cargo build --release --workspace
 
-      - name: Verify release artifacts
+      - name: Verify release artifact
         run: |
-          test -x target/aarch64-unknown-linux-gnu/release/kamish-core
-          test -x target/aarch64-unknown-linux-gnu/release/kamish-web
-          file target/aarch64-unknown-linux-gnu/release/kamish-core target/aarch64-unknown-linux-gnu/release/kamish-web
+          test -x target/aarch64-unknown-linux-gnu/release/kamishd
+          file target/aarch64-unknown-linux-gnu/release/kamishd
 
-      - name: Buildroot configuration smoke check
+      - name: Provisioning script syntax check
         run: |
-          test -f firmware/buildroot-external-kamish/external.desc
-          test -f firmware/buildroot-external-kamish/package/kamish/kamish.mk
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/users.table
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/etc/fstab
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/etc/rauc/system.conf
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/etc/systemd/system/kamish-core.service
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/etc/systemd/system/kamish-web.service
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/etc/systemd/system/kamish-mounts.service
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/etc/systemd/system/kamish-ap-autostart.service
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/usr/sbin/kamish-ap-autostart
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/etc/NetworkManager/system-connections/Kamish-Setup.nmconnection
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/etc/NetworkManager/NetworkManager.conf
-          test -f firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/etc/NetworkManager/dnsmasq-shared.d/kamish-setup.conf
-          test -f scripts/repack-image.sh
-          test -f scripts/verify-image.sh
-          sh -n firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/overlay/usr/sbin/kamish-ap-autostart
-          bash -n scripts/repack-image.sh
-          bash -n scripts/verify-image.sh
-          bash -n firmware/scripts/gen-keys.sh
-          bash -n firmware/scripts/build-bundle.sh
-          bash -n firmware/buildroot-external-kamish/board/kamish/orangepi-4-pro/post-image.sh
+          bash -n scripts/provision-board-runtime.sh
+          test -f deploy/systemd/kamishd.service
+          test -f deploy/systemd/kamish-lavalink.service
