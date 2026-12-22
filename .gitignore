@@ -27,12 +27,12 @@ downloads/
 temp/
 
 # SPA interface
-crates/kamish-web/frontend/node_modules/
-crates/kamish-web/frontend/dist/
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
 *.local
 
 # RAUC private keys and intermediate CSR/serial files (keep public keyring.pem only)
 firmware/keys/*.key.pem
 firmware/keys/*.csr
 firmware/keys/*.srl
-
