@@ -7,7 +7,8 @@ use crate::auth::{
 use crate::db::{get_kv, set_kv};
 use crate::error::{AppError, AppResult};
 use crate::smarthome::{
-    cloud::TuyaCloudConfig, UpsertDeviceRequest, UpsertGatewayRequest, UpsertSceneRequest,
+    cloud::TuyaCloudConfig, UpsertDeviceRequest, UpsertGatewayRequest, UpsertRoomRequest,
+    UpsertSceneRequest,
 };
 use crate::speech::spawn_streaming_speaker;
 use crate::system::collect_hardware_status;
@@ -134,6 +135,13 @@ pub fn create_router(state: AppState) -> Router {
             "/smarthome/scenes/{id}/activate",
             post(smarthome_activate_scene),
         )
+        .route(
+            "/smarthome/rooms",
+            get(smarthome_list_rooms).post(smarthome_create_room),
+        )
+        .route("/smarthome/rooms/{id}", delete(smarthome_delete_room))
+        .route("/smarthome/rooms/{room}/power", post(smarthome_room_power))
+        .route("/smarthome/power-all", post(smarthome_power_all))
         // System power, time & logs
         .route("/system/reboot", post(system_reboot))
         .route("/system/poweroff", post(system_poweroff))
@@ -838,10 +846,19 @@ async fn bt_connect(
     Json(req): Json<MacReq>,
 ) -> AppResult<Json<Value>> {
     state.network.bluetooth_connect(&req.mac).await?;
-    state
-        .audio
-        .set_route(crate::audio::AudioRoute::BluetoothSink)
-        .await;
+    let info = state.network.bluetooth_device_info(&req.mac).await;
+    // Only route speaker output to Bluetooth when connecting an external BT speaker/headphones
+    // (Audio Sink without Audio Source). Phones act as Audio Source streaming into Kamish.
+    let is_external_sink = info
+        .as_ref()
+        .map(|d| d.audio_sink && !d.audio_source)
+        .unwrap_or(false);
+    if is_external_sink {
+        state
+            .audio
+            .set_route(crate::audio::AudioRoute::BluetoothSink)
+            .await;
+    }
     Ok(Json(json!({ "status": "ok" })))
 }
 
@@ -1045,6 +1062,46 @@ async fn smarthome_activate_scene(
 ) -> AppResult<Json<Value>> {
     let scene = state.smarthome.activate_scene(&id).await?;
     Ok(Json(json!(scene)))
+}
+
+async fn smarthome_list_rooms(State(state): State<AppState>) -> AppResult<Json<Value>> {
+    let rooms = state.smarthome.list_rooms().await?;
+    Ok(Json(json!({ "rooms": rooms })))
+}
+
+async fn smarthome_create_room(
+    State(state): State<AppState>,
+    Json(req): Json<UpsertRoomRequest>,
+) -> AppResult<Json<Value>> {
+    let room = state.smarthome.create_room(&req.name).await?;
+    Ok(Json(json!(room)))
+}
+
+async fn smarthome_delete_room(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> AppResult<Json<Value>> {
+    state.smarthome.delete_room(&id).await?;
+    Ok(Json(json!({ "deleted": id })))
+}
+
+async fn smarthome_room_power(
+    State(state): State<AppState>,
+    Path(room): Path<String>,
+    Json(body): Json<PowerBody>,
+) -> AppResult<Json<Value>> {
+    let devs = state.smarthome.set_room_power(&room, body.on).await?;
+    Ok(Json(
+        json!({ "room": room, "count": devs.len(), "on": body.on }),
+    ))
+}
+
+async fn smarthome_power_all(
+    State(state): State<AppState>,
+    Json(body): Json<PowerBody>,
+) -> AppResult<Json<Value>> {
+    let count = state.smarthome.set_all_power(body.on).await?;
+    Ok(Json(json!({ "count": count, "on": body.on })))
 }
 
 async fn system_reboot() -> AppResult<Json<Value>> {
