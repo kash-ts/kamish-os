@@ -35,8 +35,3 @@ frontend/node_modules/
 frontend/dist/
 frontend/tsconfig.tsbuildinfo
 *.local
-
-# RAUC private keys and intermediate CSR/serial files (keep public keyring.pem only)
-firmware/keys/*.key.pem
-firmware/keys/*.csr
-firmware/keys/*.srl
