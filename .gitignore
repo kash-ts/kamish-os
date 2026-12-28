@@ -26,6 +26,10 @@ downloads/
 .work/
 temp/
 
+# Python bytecode
+__pycache__/
+*.py[cod]
+
 # SPA interface
 frontend/node_modules/
 frontend/dist/
