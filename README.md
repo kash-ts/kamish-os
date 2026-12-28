@@ -49,8 +49,8 @@ cargo fmt --all -- --check
 ```bash
 cargo run -p kamishd
 ```
-Сервис запустится по адресу `http://0.0.0.0:8080`.
-Откройте браузер по адресу `http://localhost:8080/` (или `http://kamish.local:8080`).
+Сервис запустится по адресу `http://0.0.0.0:80`.
+Откройте браузер по адресу `http://localhost/` (или `http://kamish.local`).
 
 ---
 

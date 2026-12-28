@@ -28,5 +28,5 @@
 ## 3. Системные юниты (`deploy/systemd/`)
 
 - `kamish-lavalink.service` — локальный узел Lavalink v4 (OpenJDK headless, `-Xmx256m`).
-- `kamishd.service` — основной демон умной колонки (`http://0.0.0.0:8080`, `After=network.target sound.target NetworkManager.service bluetooth.service`).
+- `kamishd.service` — основной демон умной колонки (`http://0.0.0.0:80`, `After=network.target sound.target NetworkManager.service bluetooth.service`).
 - `99-respeaker.rules` — udev-правила для микрофонного массива Seeed ReSpeaker XVF3800.

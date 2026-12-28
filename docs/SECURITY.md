@@ -10,7 +10,7 @@ Kamish OS is designed under an **Offline-First, Zero-Trust Voice** paradigm:
 1. **Local Privacy by Default**: Voice capturing, VAD, speech-to-text (Sherpa-ONNX GigaAM v2, Vosk), and text-to-speech (Silero RU) execute 100% locally on the device. User voice streams and ambient audio NEVER leave the hardware.
 2. **AI Sandboxing & Zero-Privilege Execution**: External LLM providers (OpenAI-compatible API, GigaChat) are treated as untrusted input and have **no direct access** to the shell, filesystem, system services, or private keys. All device and smart-home modifications pass through a strictly typed, schema-validated **Tool Registry (22 tools)**.
 3. **Modular Monolith Isolation (`kamishd`)**:
-   - Single daemon `crates/kamishd` serving Axum REST/WebSocket (`/api/*`, `/api/events`) and SPA (`frontend/dist`) on `:8080`, backed by SQLite WAL (`/var/lib/kamish/kamish.db`).
+   - Single daemon `crates/kamishd` serving Axum REST/WebSocket (`/api/*`, `/api/events`) and SPA (`frontend/dist`) on `:80`, backed by SQLite WAL (`/var/lib/kamish/kamish.db`).
    - Authentication middleware protects all closed routes with Argon2id + `sessions` table (`kamish_session` `HttpOnly` cookie or `Authorization: Bearer <token>`).
 4. **Physical & Acoustic Protection**: Hard safety ceilings enforced in audio/system layers to prevent transducer burnout, amplifier clipping, and SoC thermal runaway.
 
@@ -27,7 +27,7 @@ Kamish OS is designed under an **Offline-First, Zero-Trust Voice** paradigm:
                                              v
 +------------------+    HTTP / WS     +--------------+   ALSA / I2C / LAN   +-------------------+
 | Web Browser / UI | ---------------> |   kamishd    | -------------------> | Hardware / Audio  |
-|  (React 19 SPA)  | <--------------- | (Axum :8080) | <------------------- | Tuya Local / LAN  |
+|  (React 19 SPA)  | <--------------- | (Axum :80) | <------------------- | Tuya Local / LAN  |
 +------------------+  Cookie/Bearer   +--------------+                      +-------------------+
                                              |
                                              v

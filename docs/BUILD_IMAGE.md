@@ -40,7 +40,7 @@ systemctl status kamishd kamish-lavalink
 journalctl -u kamishd -n 50 --no-pager
 ```
 
-Веб-панель доступна по адресу `http://kamish.local:8080` (или `http://<IP_платы>:8080`).
+Веб-панель доступна по адресу `http://kamish.local` (или `http://<IP_платы>`).
 
 ---
 

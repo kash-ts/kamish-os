@@ -54,7 +54,7 @@
    - Завершение первичной настройки фиксируется в таблице `kv_state` (`setup:completed = true`) через `/api/setup/complete` и транслируется по WebSocket `/api/events`.
 2. **Рабочий режим и mDNS**:
    - Подключение по Wi-Fi (2.4/5 GHz) через NetworkManager (`nmcli`).
-   - Доступность по настраиваемому mDNS-адресу: `http://{name}.local:8080` (по умолчанию `kamish.local`, управление через `POST /api/system/hostname`).
+   - Доступность по настраиваемому mDNS-адресу: `http://{name}.local` (по умолчанию `kamish.local`, управление через `POST /api/system/hostname`).
 3. **Защищённый туннель (VLESS Reality)**:
    - Маршрутизация трафика на базе **`sing-box`** (`127.0.0.1:10808` SOCKS5, `127.0.0.1:10809` HTTP-прокси).
 4. **Умный дом (Tuya Local)**:

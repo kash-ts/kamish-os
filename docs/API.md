@@ -25,9 +25,11 @@
 
 ## Музыка (Lavalink v4 + MPV)
 - `GET /api/music/status` — состояние плеера и Lavalink.
-- `GET /api/music/search?q=...&source=ytsearch|ytmsearch|ymsearch|scsearch` — поиск через Lavalink.
+- `GET /api/music/search?q=...&source=ytsearch|ytmsearch|ymsearch|vksearch|scsearch` — поиск через Lavalink.
 - `POST /api/music/play`, `POST /api/music/pause`, `POST /api/music/resume`, `POST /api/music/stop`, `POST /api/music/next`.
-- `GET /api/music/radio`, `GET /api/music/history`.
+- `GET /api/music/radio`.
+- `GET /api/music/config` — флаги наличия токенов `yandex_configured` и `vk_configured` (значения токенов не возвращаются).
+- `POST /api/music/config` — сохранение или очистка `yandex_token` / `vk_token` в `/etc/kamish/lavalink.env` (`chmod 600`) с перезапуском `kamish-lavalink`.
 
 ## Будильники, напоминания и ИИ
 - `GET /api/alarms`, `POST /api/alarms`, `POST /api/alarms/{id}/toggle`, `DELETE /api/alarms/{id}`.
