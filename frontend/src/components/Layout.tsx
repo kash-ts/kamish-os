@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Activity,
   LogOut,
   Menu,
   X,
@@ -13,13 +12,13 @@ export type NavTab =
   | 'smarthome_scenes'
   | 'smarthome_config'
   | 'voice'
-  | 'music'
+  | 'music_player'
+  | 'music_config'
   | 'tools_alarms'
   | 'tools_reminders'
   | 'ai_chat'
   | 'ai_config'
-  | 'net_wifi'
-  | 'net_bt'
+  | 'network'
   | 'system'
   | 'logs';
 
@@ -30,7 +29,15 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'overview', label: 'Обзор', subtitle: 'Состояние колонки и быстрое управление' },
   { id: 'voice', label: 'Голос и звук', subtitle: 'Громкость ES8389, Vosk STT и диктор Silero v4' },
-  { id: 'music', label: 'Музыка', subtitle: 'Поиск через Lavalink v4, радио и плеер MPV' },
+];
+
+const MUSIC_SUBITEMS: Array<{
+  id: NavTab;
+  label: string;
+  subtitle: string;
+}> = [
+  { id: 'music_player', label: 'Плеер', subtitle: 'Поиск через Lavalink v4, радио и плеер MPV' },
+  { id: 'music_config', label: 'Конфигурация', subtitle: 'Lavalink v4, провайдеры и авторизация' },
 ];
 
 const AI_SUBITEMS: Array<{
@@ -61,21 +68,13 @@ const TOOLS_SUBITEMS: Array<{
   { id: 'tools_reminders', label: 'Напоминания', subtitle: 'Голосовые и текстовые напоминания' },
 ];
 
-const NETWORK_SUBITEMS: Array<{
-  id: NavTab;
-  label: string;
-  subtitle: string;
-}> = [
-  { id: 'net_wifi', label: 'Wi-Fi', subtitle: 'Поиск и подключение к беспроводным сетям' },
-  { id: 'net_bt', label: 'Bluetooth', subtitle: 'Сопряжение и вывод звука A2DP' },
-];
-
 const SYSTEM_SUBITEMS: Array<{
   id: NavTab;
   label: string;
   subtitle: string;
 }> = [
   { id: 'system', label: 'Конфигурация', subtitle: 'Телеметрия платы, время, безопасность и питание' },
+  { id: 'network', label: 'Network & Bluetooth', subtitle: 'Wi-Fi, сопряжение Bluetooth и вывод звука A2DP' },
   { id: 'logs', label: 'Журнал событий', subtitle: 'Логи системного сервиса колонки (kamishd)' },
 ];
 
@@ -90,11 +89,13 @@ interface LayoutProps {
 export const Layout: React.FC<LayoutProps> = ({
   tab,
   onTab,
-  status,
   onLogout,
   children,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [musicOpen, setMusicOpen] = useState(
+    tab === 'music_player' || tab === 'music_config'
+  );
   const [smartHomeOpen, setSmartHomeOpen] = useState(
     tab === 'smarthome_devices' || tab === 'smarthome_scenes' || tab === 'smarthome_config'
   );
@@ -102,16 +103,15 @@ export const Layout: React.FC<LayoutProps> = ({
     tab === 'tools_alarms' || tab === 'tools_reminders'
   );
   const [aiOpen, setAiOpen] = useState(tab === 'ai_chat' || tab === 'ai_config');
-  const [networkOpen, setNetworkOpen] = useState(
-    tab === 'net_wifi' || tab === 'net_bt'
+  const [systemOpen, setSystemOpen] = useState(
+    tab === 'system' || tab === 'logs' || tab === 'network'
   );
-  const [systemOpen, setSystemOpen] = useState(tab === 'system' || tab === 'logs');
   const activeMeta =
     NAV_ITEMS.find((i) => i.id === tab) ??
+    MUSIC_SUBITEMS.find((i) => i.id === tab) ??
     SMARTHOME_SUBITEMS.find((i) => i.id === tab) ??
     TOOLS_SUBITEMS.find((i) => i.id === tab) ??
     AI_SUBITEMS.find((i) => i.id === tab) ??
-    NETWORK_SUBITEMS.find((i) => i.id === tab) ??
     SYSTEM_SUBITEMS.find((i) => i.id === tab) ??
     NAV_ITEMS[0];
 
@@ -165,6 +165,41 @@ export const Layout: React.FC<LayoutProps> = ({
               </button>
             );
           })}
+
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setMusicOpen((v) => !v)}
+              className="w-full flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer text-slate-600 hover:text-slate-900"
+            >
+              <span>Музыка</span>
+            </button>
+
+            {musicOpen && (
+              <div className="mt-1 ml-4 pl-3 border-l border-slate-200 space-y-1">
+                {MUSIC_SUBITEMS.map((sub) => {
+                  const active = tab === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => {
+                        onTab(sub.id);
+                        setMobileOpen(false);
+                      }}
+                      className={`w-full text-left px-3 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-slate-100 text-slate-900'
+                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      }`}
+                    >
+                      {sub.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           <div className="pt-1">
             <button
@@ -248,41 +283,6 @@ export const Layout: React.FC<LayoutProps> = ({
             {aiOpen && (
               <div className="mt-1 ml-4 pl-3 border-l border-slate-200 space-y-1">
                 {AI_SUBITEMS.map((sub) => {
-                  const active = tab === sub.id;
-                  return (
-                    <button
-                      key={sub.id}
-                      type="button"
-                      onClick={() => {
-                        onTab(sub.id);
-                        setMobileOpen(false);
-                      }}
-                      className={`w-full text-left px-3 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-slate-100 text-slate-900'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                      }`}
-                    >
-                      {sub.label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={() => setNetworkOpen((v) => !v)}
-              className="w-full flex items-center px-3 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer text-slate-600 hover:text-slate-900"
-            >
-              <span>Сеть</span>
-            </button>
-
-            {networkOpen && (
-              <div className="mt-1 ml-4 pl-3 border-l border-slate-200 space-y-1">
-                {NETWORK_SUBITEMS.map((sub) => {
                   const active = tab === sub.id;
                   return (
                     <button

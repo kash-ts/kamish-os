@@ -7,7 +7,6 @@ import type {
   DashboardLayout,
   DiscoveredTuyaDevice,
   FullStatus,
-  HistoryEntry,
   MusicStatus,
   RadioStation,
   Reminder,
@@ -131,7 +130,18 @@ export const api = {
   musicStop: () => req<MusicStatus>('/api/music/stop', { method: 'POST' }),
   musicNext: () => req<MusicStatus>('/api/music/next', { method: 'POST' }),
   musicRadio: () => req<{ stations: RadioStation[] }>('/api/music/radio'),
-  musicHistory: () => req<{ history: HistoryEntry[] }>('/api/music/history'),
+  musicConfig: () =>
+    req<{ yandex_configured: boolean; vk_configured: boolean }>('/api/music/config'),
+  updateMusicConfig: (payload: { yandex_token?: string; vk_token?: string }) =>
+    req<{
+      yandex_configured: boolean;
+      vk_configured: boolean;
+      restarted: boolean;
+      message: string;
+    }>('/api/music/config', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   // Alarms & Reminders
   listAlarms: () => req<{ alarms: Alarm[] }>('/api/alarms'),
@@ -146,6 +156,8 @@ export const api = {
       body: JSON.stringify({ enabled }),
     }),
   deleteAlarm: (id: string) => req<{ status: string }>(`/api/alarms/${id}`, { method: 'DELETE' }),
+  stopAlarm: () =>
+    req<{ stopped: boolean; alarm_ringing: boolean }>('/api/alarms/stop', { method: 'POST' }),
 
   listReminders: () => req<{ reminders: Reminder[] }>('/api/reminders'),
   createReminder: (text: string, minutes: number) =>

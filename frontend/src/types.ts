@@ -36,6 +36,7 @@ export interface AudioStatus {
   route: AudioRoute;
   route_label: string;
   alsa_card: string | null;
+  alarm_ringing?: boolean;
 }
 
 export interface VoiceOption {
@@ -106,13 +107,11 @@ export interface RadioStation {
   genre: string;
 }
 
-export interface HistoryEntry {
-  id: number;
-  title: string;
-  artist: string;
-  source: string;
-  uri: string;
-  played_at: string;
+export interface MusicProvidersStatus {
+  vk_music: boolean;
+  yandex_music: boolean;
+  soundcloud: boolean;
+  youtube_music: boolean;
 }
 
 export interface LavalinkStatus {
@@ -121,6 +120,7 @@ export interface LavalinkStatus {
   version: string | null;
   sources: string[];
   plugins: string[];
+  providers_ready?: MusicProvidersStatus;
 }
 
 export interface MusicStatus {

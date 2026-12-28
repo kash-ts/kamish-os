@@ -583,7 +583,7 @@ const SmartHomeSummaryWidget: React.FC<WidgetRuntimeProps> = ({ devices, onNavig
 };
 
 const AudioVolumeWidget: React.FC<WidgetRuntimeProps> = ({ widget, status, onRefresh }) => {
-  const safeCeiling = status?.audio.safe_ceiling ?? 85;
+  const safeCeiling = status?.audio.safe_ceiling ?? 100;
   const currentVol = Math.min(status?.audio.volume ?? 0, safeCeiling);
   const muted = Boolean(status?.audio.muted);
   const route = status?.audio.route ?? 'system_default';
@@ -697,7 +697,7 @@ const MusicPlayerWidget: React.FC<WidgetRuntimeProps> = ({
         action={
           <button
             type="button"
-            onClick={() => onNavigate('music')}
+            onClick={() => onNavigate('music_player')}
             className="text-xs font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
           >
             Открыть музыку

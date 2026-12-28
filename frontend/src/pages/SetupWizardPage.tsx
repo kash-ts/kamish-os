@@ -547,7 +547,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                 <div className="space-y-4">
                   <div>
                     <div className="flex justify-between text-xs font-medium text-slate-700 mb-2">
-                      <span>Громкость (потолок {status.audio.safe_ceiling}%)</span>
+                      <span>Громкость</span>
                       <span className="font-mono text-slate-900 tabular-nums">{volume}%</span>
                     </div>
                     <input

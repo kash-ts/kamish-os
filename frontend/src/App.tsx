@@ -20,13 +20,13 @@ const VALID_TABS: readonly NavTab[] = [
   'smarthome_scenes',
   'smarthome_config',
   'voice',
-  'music',
+  'music_player',
+  'music_config',
   'tools_alarms',
   'tools_reminders',
   'ai_chat',
   'ai_config',
-  'net_wifi',
-  'net_bt',
+  'network',
   'system',
   'logs',
 ];
@@ -36,6 +36,12 @@ const TAB_STORAGE_KEY = 'kamish_active_tab';
 function getInitialTab(): NavTab {
   try {
     const saved = window.localStorage.getItem(TAB_STORAGE_KEY);
+    if (saved === 'net_wifi' || saved === 'net_bt') {
+      return 'network';
+    }
+    if (saved === 'music') {
+      return 'music_player';
+    }
     if (saved && (VALID_TABS as readonly string[]).includes(saved)) {
       return saved as NavTab;
     }
@@ -209,6 +215,20 @@ export const App: React.FC = () => {
         </div>
       )}
       <div className={connectionLost ? 'grayscale opacity-60 pointer-events-none select-none' : ''}>
+        {status.audio.alarm_ringing && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex items-center justify-between gap-3">
+            <span className="text-xs font-medium text-amber-900">
+              Будильник сейчас звенит
+            </span>
+            <button
+              type="button"
+              onClick={() => api.stopAlarm().then(refresh)}
+              className="px-3 py-1.5 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 cursor-pointer"
+            >
+              Выключить будильник
+            </button>
+          </div>
+        )}
         <Layout
           tab={tab}
           onTab={handleTabChange}
@@ -228,7 +248,8 @@ export const App: React.FC = () => {
           {tab === 'smarthome_scenes' && <SmartHomePage section="scenes" onDirtyChange={setDirty} />}
           {tab === 'smarthome_config' && <SmartHomePage section="config" onDirtyChange={setDirty} />}
           {tab === 'voice' && <VoiceAudioPage status={status} onRefresh={refresh} />}
-          {tab === 'music' && <MusicPage status={status} onRefresh={refresh} />}
+          {tab === 'music_player' && <MusicPage section="player" status={status} onRefresh={refresh} />}
+          {tab === 'music_config' && <MusicPage section="config" status={status} onRefresh={refresh} />}
           {tab === 'tools_alarms' && (
             <AlarmsPage section="alarms" alarms={alarms} reminders={reminders} onRefresh={refresh} />
           )}
@@ -237,8 +258,7 @@ export const App: React.FC = () => {
           )}
           {tab === 'ai_chat' && <AiPage section="chat" status={status} onRefresh={refresh} />}
           {tab === 'ai_config' && <AiPage section="config" status={status} onRefresh={refresh} />}
-          {tab === 'net_wifi' && <NetworkVpnPage section="wifi" status={status} onRefresh={refresh} />}
-          {tab === 'net_bt' && <NetworkVpnPage section="bluetooth" status={status} onRefresh={refresh} />}
+          {tab === 'network' && <NetworkVpnPage status={status} onRefresh={refresh} />}
           {tab === 'system' && <SystemSettingsPage status={status} />}
           {tab === 'logs' && <SystemLogsPage />}
         </Layout>

@@ -1,24 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { Bluetooth, RefreshCw, Wifi } from 'lucide-react';
 import { api } from '../api';
 import type { FullStatus, WifiNetwork } from '../types';
 
 export const NetworkVpnPage: React.FC<{
-  section: 'wifi' | 'bluetooth';
   status: FullStatus | null;
   onRefresh: () => void;
-}> = ({ section, status, onRefresh }) => {
+}> = ({ status, onRefresh }) => {
   const [networks, setNetworks] = useState<WifiNetwork[]>([]);
   const [scanning, setScanning] = useState(false);
   const [selectedSsid, setSelectedSsid] = useState('');
   const [wifiPwd, setWifiPwd] = useState('');
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
-
-  useEffect(() => {
-    setErr('');
-    setMsg('');
-  }, [section]);
 
   const scan = async () => {
     setScanning(true);
@@ -64,8 +58,7 @@ export const NetworkVpnPage: React.FC<{
       )}
 
       {/* Wi-Fi */}
-      {section === 'wifi' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm flex items-center gap-2">
@@ -137,11 +130,9 @@ export const NetworkVpnPage: React.FC<{
             </button>
           </form>
         </div>
-      )}
 
       {/* Bluetooth */}
-      {section === 'bluetooth' && (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm flex items-center gap-2">
@@ -223,7 +214,6 @@ export const NetworkVpnPage: React.FC<{
             </div>
           )}
         </div>
-      )}
     </div>
   );
 };

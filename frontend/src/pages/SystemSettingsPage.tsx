@@ -218,7 +218,7 @@ export const SystemSettingsPage: React.FC<{
         <div>
           <h2 className="text-sm">Локальный адрес (.local)</h2>
           <p className="text-xs text-slate-500">
-            Имя устройства в локальной сети mDNS (доступ по http://{hostnameInput || 'kamish'}.local:8080)
+            Имя устройства в локальной сети mDNS (доступ по http://{hostnameInput || 'kamish'}.local)
           </p>
         </div>
         {hostErr && <div className="text-xs text-rose-700 bg-rose-50 p-2.5 rounded-lg">{hostErr}</div>}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { api } from '../api';
 import type { FullStatus } from '../types';
@@ -12,8 +12,16 @@ export const VoiceAudioPage: React.FC<{
   const [sayText, setSayText] = useState('Привет! Я умная колонка Камыш.');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [sliderVol, setSliderVol] = useState<number>(audio?.volume ?? 50);
 
-  const handleVolume = async (val: number) => {
+  useEffect(() => {
+    if (typeof audio?.volume === 'number') {
+      setSliderVol(audio.volume);
+    }
+  }, [audio?.volume]);
+
+  const commitVolume = async (val: number) => {
+    setSliderVol(val);
     await api.setVolume(val);
     onRefresh();
   };
@@ -41,8 +49,7 @@ export const VoiceAudioPage: React.FC<{
           <div>
             <h2 className="text-sm">Аудиовыход и громкость</h2>
             <p className="text-xs mt-1">
-              Защитный потолок динамиков: {audio?.safe_ceiling ?? 85}% • Карта:{' '}
-              {audio?.alsa_card || 'не найдена'}
+              Карта: {audio?.alsa_card || 'не найдена'}
             </p>
           </div>
           <button
@@ -63,15 +70,18 @@ export const VoiceAudioPage: React.FC<{
           <div className="flex justify-between text-xs">
             <span className="text-slate-600">Громкость (ES8389 DAC)</span>
             <span className="font-mono font-semibold text-slate-900 tabular-nums">
-              {audio?.volume ?? 0}%
+              {sliderVol}%
             </span>
           </div>
           <input
             type="range"
             min={0}
-            max={audio?.safe_ceiling ?? 85}
-            value={audio?.volume ?? 50}
-            onChange={(e) => handleVolume(Number(e.target.value))}
+            max={audio?.safe_ceiling ?? 100}
+            value={sliderVol}
+            onChange={(e) => setSliderVol(Number(e.target.value))}
+            onMouseUp={(e) => commitVolume(Number((e.target as HTMLInputElement).value))}
+            onTouchEnd={(e) => commitVolume(Number((e.target as HTMLInputElement).value))}
+            onKeyUp={(e) => commitVolume(Number((e.target as HTMLInputElement).value))}
             className="w-full accent-slate-900 cursor-pointer"
           />
         </div>

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, RefreshCw, Trash2 } from 'lucide-react';
 import { api } from '../api';
 
 type LogSubTab = 'journal' | 'settings';

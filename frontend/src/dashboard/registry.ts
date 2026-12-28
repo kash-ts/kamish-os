@@ -78,7 +78,7 @@ export const WIDGET_REGISTRY: Record<DashboardWidgetType, WidgetMeta> = {
   audio_volume: {
     type: 'audio_volume',
     title: 'Громкость',
-    description: 'Ползунок 0–85%, кнопка Mute и опциональный выбор выхода.',
+    description: 'Ползунок 0–100%, кнопка Mute и опциональный выбор выхода.',
     category: 'speaker',
     defaultSize: '1x1',
     allowedSizes: ['1x1', '2x1'],
