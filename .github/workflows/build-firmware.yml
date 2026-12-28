@@ -1,4 +1,4 @@
-name: Kamish Firmware Build
+name: Kamish Armbian Build
 
 on:
   push:
@@ -22,12 +22,17 @@ on:
       - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/build-firmware.yml"
+  release:
+    types:
+      - published
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
+    name: Build & Package for Armbian Debian LTS (ARM64)
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -79,3 +84,41 @@ jobs:
           bash -n scripts/provision-board-runtime.sh
           test -f deploy/systemd/kamishd.service
           test -f deploy/systemd/kamish-lavalink.service
+
+      - name: Package Armbian Debian LTS bundle
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        id: package
+        run: |
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          BUNDLE_NAME="kamish-armbian-arm64-${VERSION}.tar.gz"
+          STAGE_DIR="$(mktemp -d)"
+          mkdir -p "${STAGE_DIR}/kamish/bin" "${STAGE_DIR}/kamish/frontend" "${STAGE_DIR}/kamish/scripts"
+          cp target/aarch64-unknown-linux-gnu/release/kamishd "${STAGE_DIR}/kamish/bin/kamishd"
+          cp -r frontend/dist "${STAGE_DIR}/kamish/frontend/dist"
+          cp -r deploy "${STAGE_DIR}/kamish/deploy"
+          cp scripts/provision-board-runtime.sh "${STAGE_DIR}/kamish/scripts/provision-board-runtime.sh"
+          chmod +x "${STAGE_DIR}/kamish/bin/kamishd" "${STAGE_DIR}/kamish/scripts/provision-board-runtime.sh"
+          tar -C "${STAGE_DIR}" -czf "${BUNDLE_NAME}" kamish
+          sha256sum "${BUNDLE_NAME}" > "${BUNDLE_NAME}.sha256"
+          rm -rf "${STAGE_DIR}"
+          echo "bundle=${BUNDLE_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "sha256=${BUNDLE_NAME}.sha256" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload Armbian bundle artifact
+        if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: kamish-armbian-arm64-bundle
+          path: |
+            ${{ steps.package.outputs.bundle }}
+            ${{ steps.package.outputs.sha256 }}
+
+      - name: Attach bundle to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${GITHUB_REF_NAME}" \
+            "${{ steps.package.outputs.bundle }}" \
+            "${{ steps.package.outputs.sha256 }}" \
+            --clobber
