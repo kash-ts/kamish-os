@@ -1,0 +1,13 @@
+[Unit]
+Description=Kamish Bluetooth Just-Works Pairing Agent (NoInputNoOutput)
+Requires=bluetooth.service
+After=bluetooth.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/kamish/scripts/bt_agent.py
+Restart=always
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

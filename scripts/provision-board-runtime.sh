@@ -1,14 +1,41 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-mkdir -p /opt/kamish/lavalink /opt/kamish/models /opt/kamish/venv
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-# 1. Lavalink v4.0.8
+mkdir -p /opt/kamish/lavalink/logs /opt/kamish/models /opt/kamish/venv /etc/kamish
+
+# 0. Java runtime for Lavalink
+if [ ! -x /usr/bin/java ] && ! command -v java >/dev/null 2>&1; then
+  echo "[0/4] Installing default-jre-headless for Lavalink..."
+  if command -v apt-get >/dev/null 2>&1; then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends default-jre-headless
+  else
+    echo "ERROR: java not found and apt-get is unavailable." >&2
+    exit 1
+  fi
+fi
+
+# 1. Lavalink v4 & config
+LAVALINK_VERSION="${LAVALINK_VERSION:-4.2.1}"
 if [ ! -f /opt/kamish/lavalink/Lavalink.jar ]; then
-  echo "[1/4] Downloading Lavalink v4.0.8..."
+  echo "[1/4] Downloading Lavalink v${LAVALINK_VERSION}..."
   curl -fSL --retry 3 \
-    "https://github.com/lavalink-devs/Lavalink/releases/download/4.0.8/Lavalink.jar" \
+    "https://github.com/lavalink-devs/Lavalink/releases/download/${LAVALINK_VERSION}/Lavalink.jar" \
     -o /opt/kamish/lavalink/Lavalink.jar
+fi
+
+if [ ! -f /opt/kamish/lavalink/application.yml ] && [ -f "${REPO_ROOT}/deploy/lavalink/application.yml" ]; then
+  echo "[1/4] Installing Lavalink application.yml..."
+  cp "${REPO_ROOT}/deploy/lavalink/application.yml" /opt/kamish/lavalink/application.yml
+fi
+
+if [ ! -f /etc/kamish/lavalink.env ] && [ -f "${REPO_ROOT}/deploy/lavalink/lavalink.env.example" ]; then
+  echo "[1/4] Creating /etc/kamish/lavalink.env template (mode 600)..."
+  cp "${REPO_ROOT}/deploy/lavalink/lavalink.env.example" /etc/kamish/lavalink.env
+  chmod 600 /etc/kamish/lavalink.env
 fi
 
 # 2. Python venv inheriting system PyTorch/ONNX + Vosk

@@ -5,12 +5,17 @@ import sys
 import numpy as np
 import sherpa_onnx
 
+try:
+    os.sched_setaffinity(0, {6, 7})
+except Exception:
+    pass
+
 SAMPLE_RATE = 16000
 VAD_WINDOW = 512
 
 model_dir = os.environ.get(
     "KAMISH_SHERPA_MODEL",
-    "/opt/kamish/models/sherpa-onnx-nemo-ctc-giga-am-v2-russian-2025-04-19",
+    "/opt/kamish/models/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16",
 )
 vad_model_path = os.environ.get(
     "KAMISH_SILERO_VAD_MODEL",
@@ -25,27 +30,54 @@ kws_keywords_file = os.environ.get(
     "/opt/kamish/workers/keywords_ru.txt",
 )
 
-model_file = os.path.join(model_dir, "model.int8.onnx")
-if not os.path.exists(model_file):
-    model_file = os.path.join(model_dir, "model.onnx")
 tokens_file = os.path.join(model_dir, "tokens.txt")
-
 num_threads = int(os.environ.get("KAMISH_STT_THREADS", "2"))
 
-recognizer = sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
-    model=model_file,
-    tokens=tokens_file,
-    num_threads=num_threads,
-    provider="cpu",
-)
+
+def load_recognizer():
+    enc_int8 = os.path.join(model_dir, "encoder.int8.onnx")
+    enc_fp32 = os.path.join(model_dir, "encoder.onnx")
+    if os.path.exists(enc_int8) or os.path.exists(enc_fp32):
+        encoder = enc_int8 if os.path.exists(enc_int8) else enc_fp32
+        decoder = (
+            os.path.join(model_dir, "decoder.int8.onnx")
+            if os.path.exists(os.path.join(model_dir, "decoder.int8.onnx"))
+            else os.path.join(model_dir, "decoder.onnx")
+        )
+        joiner = (
+            os.path.join(model_dir, "joiner.int8.onnx")
+            if os.path.exists(os.path.join(model_dir, "joiner.int8.onnx"))
+            else os.path.join(model_dir, "joiner.onnx")
+        )
+        return sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=encoder,
+            decoder=decoder,
+            joiner=joiner,
+            tokens=tokens_file,
+            num_threads=num_threads,
+            provider="cpu",
+        )
+
+    model_file = os.path.join(model_dir, "model.int8.onnx")
+    if not os.path.exists(model_file):
+        model_file = os.path.join(model_dir, "model.onnx")
+    return sherpa_onnx.OfflineRecognizer.from_nemo_ctc(
+        model=model_file,
+        tokens=tokens_file,
+        num_threads=num_threads,
+        provider="cpu",
+    )
+
+
+recognizer = load_recognizer()
 
 vad = None
 if vad_model_path and os.path.exists(vad_model_path):
     vad_config = sherpa_onnx.VadModelConfig()
     vad_config.silero_vad.model = vad_model_path
-    vad_config.silero_vad.threshold = 0.20
-    vad_config.silero_vad.min_silence_duration = 0.65
-    vad_config.silero_vad.min_speech_duration = 0.06
+    vad_config.silero_vad.threshold = 0.38
+    vad_config.silero_vad.min_silence_duration = 0.35
+    vad_config.silero_vad.min_speech_duration = 0.08
     vad_config.silero_vad.max_speech_duration = 8.0
     vad_config.silero_vad.window_size = VAD_WINDOW
     vad_config.sample_rate = SAMPLE_RATE
@@ -149,7 +181,8 @@ def run_kws_stream() -> None:
         samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
 
         if not capturing_cmd:
-            kws_samples = np.clip(samples * 3.0, -1.0, 1.0)
+            # AGC already boosts quiet speech in kamishd; avoid hard-clipping with *3.0
+            kws_samples = np.clip(samples * 1.5, -1.0, 1.0)
             kws_stream.accept_waveform(SAMPLE_RATE, kws_samples)
             while kws.is_ready(kws_stream):
                 kws.decode_stream(kws_stream)
@@ -179,7 +212,7 @@ def run_kws_stream() -> None:
         else:
             cmd_buf.append(samples)
             cmd_chunks += 1
-            vad.accept_waveform(samples)
+            vad.accept_waveform(np.clip(samples * 2.5, -1.0, 1.0))
             if vad.is_speech_detected():
                 cmd_speech_seen = True
                 cmd_silence_chunks = 0

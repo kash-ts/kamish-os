@@ -7,6 +7,8 @@ Wants=network-online.target
 Type=simple
 User=root
 WorkingDirectory=/opt/kamish/lavalink
+EnvironmentFile=-/etc/kamish/lavalink.env
+ExecStartPre=/bin/mkdir -p /opt/kamish/lavalink/logs
 ExecStart=/usr/bin/java -Xmx256m -Xms64m -XX:+UseSerialGC -jar /opt/kamish/lavalink/Lavalink.jar --spring.config.location=file:/opt/kamish/lavalink/application.yml
 Restart=always
 RestartSec=5
