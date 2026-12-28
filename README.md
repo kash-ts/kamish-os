@@ -78,6 +78,6 @@ cargo run -p kamishd
 | [`docs/DECISIONS.md`](docs/DECISIONS.md) | Журнал архитектурных решений (ADR) |
 | [`docs/HARDWARE.md`](docs/HARDWARE.md) | Схемы подключения, ReSpeaker XVF3800, GT-112 и тепловой бюджет |
 | [`docs/SECURITY.md`](docs/SECURITY.md) | Модель угроз, политика безопасности и изоляция секретов |
-| [`docs/BUILD_IMAGE.md`](docs/BUILD_IMAGE.md) | Сборка и запись образа (Buildroot / CI) |
+| [`docs/BUILD_IMAGE.md`](docs/BUILD_IMAGE.md) | Сборка и развёртывание на Armbian Debian LTS (CI / локально) |
 | [`docs/COMMIT_RULES.md`](docs/COMMIT_RULES.md) | Правила оформления коммитов |
 | [`docs/PRE_COMMIT.md`](docs/PRE_COMMIT.md) | Настройка локальных проверок `pre-commit` |

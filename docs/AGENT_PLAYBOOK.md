@@ -99,7 +99,7 @@ cargo check --workspace --all-targets
 - **`temp/` зафиксирован в `.gitignore`** и не должен попадать в Git.
 
 ### 3.8. Запуск GitHub Actions (`workflow_dispatch`) без `gh` CLI
-Если `gh` CLI не установлен, а настроен `git-credential-manager`, запуск `build-image.yml` по явному запросу пользователя можно выполнить через `git credential fill` в памяти PowerShell (не выводя токен в stdout/логи, обнуляя переменные сразу после запроса и предварительно проверяя отсутствие активных запусков через `GET .../actions/runs`).
+Если `gh` CLI не установлен, а настроен `git-credential-manager`, запуск `build-firmware.yml` по явному запросу пользователя можно выполнить через `git credential fill` в памяти PowerShell (не выводя токен в stdout/логи, обнуляя переменные сразу после запроса и предварительно проверяя отсутствие активных запусков через `GET .../actions/runs`).
 
 ---
 

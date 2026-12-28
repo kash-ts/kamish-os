@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # Kamish Hardware Diagnostic Script
-# Platform: ARM64 (4GB RAM) + Kamish Linux (Buildroot ARM64)
+# Platform: ARM64 (4GB RAM) + Armbian Debian LTS (ARM64)
 # Peripherals: Seeed ReSpeaker XVF3800, GT-112 Audio Output
 # ==============================================================================
 
@@ -213,7 +213,7 @@ done
 if [[ -n "${DB_PATH}" ]]; then
     INTEGRITY=$(sqlite3 "${DB_PATH}" "PRAGMA integrity_check;" 2>/dev/null || echo "error")
     JOURNAL_MODE=$(sqlite3 "${DB_PATH}" "PRAGMA journal_mode;" 2>/dev/null || echo "unknown")
-    
+
     if [[ "${INTEGRITY}" == "ok" ]]; then
         record_pass "SQLite Database Integrity check passed (${DB_PATH})"
         record_pass "SQLite Journal Mode: ${JOURNAL_MODE} (WAL recommended)"
