@@ -665,6 +665,12 @@ impl SmartHomeManager {
         if gw_id.is_empty() || name.is_empty() {
             return Err(AppError::BadRequest("gw_id и name обязательны".into()));
         }
+        let room = req.room.trim().to_string();
+        if req.configured && room.is_empty() {
+            return Err(AppError::BadRequest(
+                "Выберите комнату для устройства".into(),
+            ));
+        }
         let id = req
             .id
             .filter(|s| !s.trim().is_empty())
@@ -680,7 +686,6 @@ impl SmartHomeManager {
             .filter(|a| !a.is_empty())
             .collect();
         let aliases_json = serde_json::to_string(&aliases).unwrap_or_else(|_| "[]".to_string());
-        let room = req.room.trim().to_string();
 
         let mut category = req.category.trim().to_string();
         let mut power_dp = req.power_dp.trim().to_string();

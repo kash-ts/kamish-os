@@ -239,7 +239,7 @@ impl NetworkManager {
                 security: parts[3].trim().to_string(),
             });
         }
-        list.sort_by(|a, b| b.signal.cmp(&a.signal));
+        list.sort_by_key(|a| std::cmp::Reverse(a.signal));
         Ok(list)
     }
 

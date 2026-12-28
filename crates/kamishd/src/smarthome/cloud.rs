@@ -75,6 +75,7 @@ fn hex_upper(bytes: &[u8]) -> String {
 }
 
 /// Compute Tuya OpenAPI v2.0 HMAC-SHA256 signature.
+#[allow(clippy::too_many_arguments)]
 pub fn sign_tuya_request(
     client_id: &str,
     secret: &str,

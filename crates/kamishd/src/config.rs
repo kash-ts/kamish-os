@@ -7,6 +7,7 @@ pub struct Config {
     pub dist_dir: PathBuf,
     pub state_dir: PathBuf,
     pub runtime_dir: PathBuf,
+    pub sounds_dir: PathBuf,
     pub stt_engine: String,
     pub sherpa_model_dir: PathBuf,
     pub silero_vad_model_path: PathBuf,
@@ -23,7 +24,7 @@ pub struct Config {
 
 impl Config {
     pub fn from_env() -> Self {
-        let port = std::env::var("PORT").unwrap_or_else(|_| "8080".to_string());
+        let port = std::env::var("PORT").unwrap_or_else(|_| "80".to_string());
         let bind_addr = std::env::var("KAMISH_BIND").unwrap_or_else(|_| format!("0.0.0.0:{port}"));
         let database_url = std::env::var("KAMISH_DB_URL")
             .unwrap_or_else(|_| "sqlite:///var/lib/kamish/kamish.db?mode=rwc".to_string());
@@ -37,13 +38,16 @@ impl Config {
         let runtime_dir = std::env::var("KAMISH_RUNTIME_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("/run/kamish"));
+        let sounds_dir = std::env::var("KAMISH_SOUNDS_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("/opt/kamish/sounds"));
 
         let stt_engine = std::env::var("KAMISH_STT_ENGINE").unwrap_or_else(|_| "auto".to_string());
         let sherpa_model_dir = std::env::var("KAMISH_SHERPA_MODEL")
             .map(PathBuf::from)
             .unwrap_or_else(|_| {
                 PathBuf::from(
-                    "/opt/kamish/models/sherpa-onnx-nemo-ctc-giga-am-v2-russian-2025-04-19",
+                    "/opt/kamish/models/sherpa-onnx-nemo-ctc-giga-am-v3-russian-2025-12-16",
                 )
             });
         let silero_vad_model_path = std::env::var("KAMISH_SILERO_VAD_MODEL")
@@ -72,7 +76,7 @@ impl Config {
             .unwrap_or(true);
         let voice_ai_enabled = std::env::var("KAMISH_VOICE_AI_ENABLED")
             .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
-            .unwrap_or(false);
+            .unwrap_or(true);
         let auth_enabled = std::env::var("KAMISH_AUTH_ENABLED")
             .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
             .unwrap_or(true);
@@ -83,6 +87,7 @@ impl Config {
             dist_dir,
             state_dir,
             runtime_dir,
+            sounds_dir,
             stt_engine,
             sherpa_model_dir,
             silero_vad_model_path,

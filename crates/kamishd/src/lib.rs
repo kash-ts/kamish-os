@@ -5,6 +5,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod events;
+pub mod lat;
 pub mod music;
 pub mod network;
 pub mod scheduler;
@@ -57,6 +58,7 @@ pub async fn build_app(
 
     let events = EventBus::default();
     let audio = Arc::new(AudioManager::new(events.clone()));
+    audio.set_sounds_dir(config.sounds_dir.clone()).await;
     let speech = Arc::new(SpeechManager::new(
         config.clone(),
         audio.clone(),
@@ -284,65 +286,7 @@ mod tests {
         assert_eq!(vol.status(), StatusCode::OK);
         let vbody = vol.into_body().collect().await.unwrap().to_bytes();
         let vval: serde_json::Value = serde_json::from_slice(&vbody).unwrap();
-        assert_eq!(vval["volume"], 85);
-
-        cancel.cancel();
-    }
-
-    #[tokio::test]
-    async fn sst_and_stt_out_return_and_clear_transcripts() {
-        let cfg = test_config();
-        let cancel = CancellationToken::new();
-        let (app, state) = build_app(cfg, cancel.clone()).await.unwrap();
-
-        state
-            .speech
-            .record_stt_result("камыш включи свет", 950)
-            .await;
-
-        for uri in ["/api/sst/out", "/api/stt/out"] {
-            let resp = app
-                .clone()
-                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
-                .await
-                .unwrap();
-            assert_eq!(resp.status(), StatusCode::OK);
-            let body = resp.into_body().collect().await.unwrap().to_bytes();
-            let val: serde_json::Value = serde_json::from_slice(&body).unwrap();
-            assert_eq!(val["stt_engine"], "sherpa-gigaam-v2");
-            assert_eq!(val["total_utterances"], 1);
-            assert_eq!(val["last_transcript"], "камыш включи свет");
-            assert_eq!(val["transcripts"][0]["text"], "камыш включи свет");
-            assert_eq!(val["transcripts"][0]["wake_word"], "камыш");
-            assert_eq!(val["transcripts"][0]["command"], "включи свет");
-        }
-
-        let del = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .method("DELETE")
-                    .uri("/api/sst/out")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(del.status(), StatusCode::OK);
-
-        let after = app
-            .oneshot(
-                Request::builder()
-                    .uri("/api/sst/out")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        let body = after.into_body().collect().await.unwrap().to_bytes();
-        let val: serde_json::Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(val["total_utterances"], 0);
-        assert_eq!(val["transcripts"].as_array().unwrap().len(), 0);
+        assert_eq!(vval["volume"], 99);
 
         cancel.cancel();
     }

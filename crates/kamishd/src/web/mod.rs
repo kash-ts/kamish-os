@@ -64,8 +64,6 @@ pub fn create_router(state: AppState) -> Router {
         .route("/speech/speak", post(speech_speak))
         .route("/speech/capture/start", post(speech_capture_start))
         .route("/speech/capture/stop", post(speech_capture_stop))
-        .route("/sst/out", get(speech_stt_out).delete(speech_stt_clear))
-        .route("/stt/out", get(speech_stt_out).delete(speech_stt_clear))
         // Music
         .route("/music/status", get(music_status))
         .route("/music/search", get(music_search))
@@ -75,9 +73,13 @@ pub fn create_router(state: AppState) -> Router {
         .route("/music/stop", post(music_stop))
         .route("/music/next", post(music_next))
         .route("/music/radio", get(music_radio))
-        .route("/music/history", get(music_history))
+        .route(
+            "/music/config",
+            get(music_get_config).post(music_update_config),
+        )
         // Alarms & Reminders
         .route("/alarms", get(list_alarms).post(create_alarm))
+        .route("/alarms/stop", post(stop_alarm))
         .route("/alarms/{id}/toggle", post(toggle_alarm))
         .route("/alarms/{id}", delete(delete_alarm))
         .route("/reminders", get(list_reminders).post(create_reminder))
@@ -521,15 +523,6 @@ async fn speech_capture_stop(State(state): State<AppState>) -> Json<Value> {
     Json(json!({ "stopped": true }))
 }
 
-async fn speech_stt_out(State(state): State<AppState>) -> Json<Value> {
-    Json(json!(state.speech.get_stt_out().await))
-}
-
-async fn speech_stt_clear(State(state): State<AppState>) -> Json<Value> {
-    state.speech.clear_stt_history().await;
-    Json(json!({ "status": "ok" }))
-}
-
 async fn music_status(State(state): State<AppState>) -> Json<Value> {
     Json(json!(state.music.get_status().await))
 }
@@ -593,10 +586,15 @@ async fn music_radio(State(state): State<AppState>) -> AppResult<Json<Value>> {
     Ok(Json(json!({ "stations": state.music.list_radio().await? })))
 }
 
-async fn music_history(State(state): State<AppState>) -> AppResult<Json<Value>> {
-    Ok(Json(
-        json!({ "history": state.music.list_history().await? }),
-    ))
+async fn music_get_config(State(state): State<AppState>) -> Json<Value> {
+    Json(json!(state.music.get_providers_config().await))
+}
+
+async fn music_update_config(
+    State(state): State<AppState>,
+    Json(req): Json<crate::music::UpdateMusicTokensRequest>,
+) -> AppResult<Json<Value>> {
+    Ok(Json(json!(state.music.update_provider_tokens(req).await?)))
 }
 
 async fn list_alarms(State(state): State<AppState>) -> AppResult<Json<Value>> {
@@ -649,6 +647,11 @@ async fn delete_alarm(
 ) -> AppResult<Json<Value>> {
     state.scheduler.delete_alarm(&id).await?;
     Ok(Json(json!({ "status": "ok" })))
+}
+
+async fn stop_alarm(State(state): State<AppState>) -> AppResult<Json<Value>> {
+    let stopped = state.audio.stop_alarm().await;
+    Ok(Json(json!({ "stopped": stopped, "alarm_ringing": false })))
 }
 
 async fn list_reminders(State(state): State<AppState>) -> AppResult<Json<Value>> {
@@ -1168,7 +1171,7 @@ async fn system_set_hostname(Json(body): Json<HostnameBody>) -> AppResult<Json<V
 
     Ok(Json(json!({
         "hostname": raw,
-        "local_url": format!("http://{raw}.local:8080")
+        "local_url": format!("http://{raw}.local")
     })))
 }
 

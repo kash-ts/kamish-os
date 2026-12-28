@@ -132,7 +132,7 @@ pub fn collect_hardware_status() -> HardwareStatus {
         .unwrap_or((0, 0));
 
     let hostname = System::host_name().unwrap_or_else(|| "kamish".to_string());
-    let local_url = format!("http://{}.local:8080", hostname.to_lowercase());
+    let local_url = format!("http://{}.local", hostname.to_lowercase());
     let cpu_temp_c = read_cpu_temperature();
     let throttled = cpu_temp_c.is_some_and(|t| t >= THROTTLE_TEMP_C);
     let audio_cards = parse_asound_cards();
@@ -508,8 +508,9 @@ pub async fn export_all_system_logs(since: Option<&str>) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-static LOG_RELOADER: std::sync::OnceLock<Box<dyn Fn(&str) -> Result<(), String> + Send + Sync>> =
-    std::sync::OnceLock::new();
+type LogReloader = Box<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
+static LOG_RELOADER: std::sync::OnceLock<LogReloader> = std::sync::OnceLock::new();
 
 pub fn register_log_reloader<F>(f: F)
 where

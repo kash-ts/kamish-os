@@ -132,7 +132,7 @@ pub fn aes_ecb_encrypt(key: &[u8; 16], plaintext: &[u8]) -> Result<Vec<u8>, Prot
 }
 
 pub fn aes_ecb_decrypt(key: &[u8; 16], ciphertext: &[u8]) -> Result<Vec<u8>, ProtoError> {
-    if ciphertext.is_empty() || ciphertext.len() % 16 != 0 {
+    if ciphertext.is_empty() || !ciphertext.len().is_multiple_of(16) {
         return Err(ProtoError::Crypto("Некорректная длина блока ECB".into()));
     }
     let mut buf = ciphertext.to_vec();

@@ -16,10 +16,11 @@ use uuid::Uuid;
 const KV_AI_PROVIDER_CFG: &str = "ai:provider_config";
 const KV_AI_OPENAI_CFG: &str = "ai:openai_config";
 const GIGACHAT_OAUTH_URL: &str = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth";
-const GIGACHAT_CHAT_URL: &str = "https://api.giga.chat/v1/chat/completions";
-const GIGACHAT_LEGACY_CHAT_URL: &str =
-    "https://gigachat.devices.sberbank.ru/api/v1/chat/completions";
+const GIGACHAT_CHAT_URL: &str = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions";
+const GIGACHAT_FALLBACK_CHAT_URL: &str = "https://api.giga.chat/v1/chat/completions";
 const MAX_HISTORY_CONTEXT: i64 = 10;
+const MAX_TOOL_STEPS: usize = 3;
+const MAX_CONTEXT_DEVICES: usize = 25;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolCallRecord {
@@ -45,17 +46,12 @@ pub enum AiStreamEvent {
     Error { message: String },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AiProviderKind {
+    #[default]
     Openai,
     Gigachat,
-}
-
-impl Default for AiProviderKind {
-    fn default() -> Self {
-        Self::Openai
-    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -172,42 +168,15 @@ pub struct ChatMessage {
     pub created_at: String,
 }
 
-const SYSTEM_PROMPT: &str = r#"Ты — голосовой ассистент умной колонки «Камыш».
-Отвечай кратко, дружелюбно и на чистом русском языке (твои ответы озвучиваются вслух).
-Если пользователь просит выполнить действие на колонке, верни JSON формата:
-{"response": "текст ответа", "tool_calls": [{"name": "имя_инструмента", "arguments": {...}}]}
-Доступные инструменты:
-- create_alarm(time: "HH:MM", recurrence?: "once|daily|weekdays|weekends", label?: string)
-- delete_alarm(id: string)
-- list_alarms()
-- snooze_alarm(minutes?: number)
-- create_reminder(text: string, minutes?: number)
-- list_reminders()
-- set_volume(volume: number)
-- play_music(query?: string, source?: "ytsearch|ytmsearch|ymsearch|scsearch")
-- pause_music()
-- resume_music()
-- stop_music()
-- search_music(query: string, source?: string)
-- get_current_track()
-- get_device_status()
-- list_smart_devices(room?: string)
-- get_smart_device_state(device: string)
-- set_smart_device_power(device: string, on: boolean)
-- set_room_power(room: string, on: boolean)
-- set_smart_device_brightness(device: string, percent: number)
-- set_smart_device_color(device: string, color: string)
-- list_smart_scenes()
-- activate_smart_scene(scene: string)"#;
+const MAX_VOICE_RESPONSE_CHARS: usize = 300;
 
-const GIGACHAT_SYSTEM_PROMPT: &str = r#"Ты — голосовой ассистент умной колонки «Камыш».
-Отвечай кратко, дружелюбно и на чистом русском языке (твои ответы озвучиваются вслух, избегай markdown, списков и лишних символов).
-Если пользователь просит выполнить действие на колонке или с умным домом, вызывай соответствующую функцию из доступных инструментов."#;
+const SYSTEM_PROMPT: &str = include_str!("system_prompt");
 
 pub struct AiOrchestrator {
     db: SqlitePool,
     gigachat_token: Mutex<Option<(String, i64)>>,
     gigachat_client: Mutex<Option<(bool, Client)>>,
+    gigachat_preferred_url: std::sync::atomic::AtomicUsize,
     openai_client: Client,
 }
 
@@ -221,6 +190,7 @@ impl AiOrchestrator {
             db,
             gigachat_token: Mutex::new(None),
             gigachat_client: Mutex::new(None),
+            gigachat_preferred_url: std::sync::atomic::AtomicUsize::new(0),
             openai_client,
         }
     }
@@ -397,9 +367,15 @@ impl AiOrchestrator {
         tx: Option<&mpsc::Sender<AiStreamEvent>>,
     ) -> AppResult<SseStreamResult> {
         let client = self.get_gigachat_client(cfg.insecure_tls).await?;
-        let urls = [GIGACHAT_CHAT_URL, GIGACHAT_LEGACY_CHAT_URL];
+        let urls = [GIGACHAT_CHAT_URL, GIGACHAT_FALLBACK_CHAT_URL];
+        let start_idx = self
+            .gigachat_preferred_url
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .min(urls.len() - 1);
 
-        for (url_idx, &chat_url) in urls.iter().enumerate() {
+        for offset in 0..urls.len() {
+            let url_idx = (start_idx + offset) % urls.len();
+            let chat_url = urls[url_idx];
             for attempt in 0..2 {
                 let access_token = self.fetch_gigachat_token(cfg).await?;
                 let resp = client
@@ -420,9 +396,12 @@ impl AiOrchestrator {
                     continue;
                 }
 
-                if resp.status() == reqwest::StatusCode::NOT_FOUND && url_idx + 1 < urls.len() {
+                if resp.status() == reqwest::StatusCode::NOT_FOUND && offset + 1 < urls.len() {
                     let err_body = resp.text().await.unwrap_or_default();
-                    warn!("GigaChat returned 404 on {chat_url} ({err_body}), trying fallback endpoint");
+                    warn!("GigaChat returned 404 on {chat_url} ({err_body}), switching to fallback endpoint");
+                    let next_idx = (url_idx + 1) % urls.len();
+                    self.gigachat_preferred_url
+                        .store(next_idx, std::sync::atomic::Ordering::Relaxed);
                     break;
                 }
 
@@ -560,8 +539,9 @@ impl AiOrchestrator {
             return Ok(resp);
         }
 
-        // Tier 2: Configured AI Provider (OpenAI-compatible or GigaChat)
+        // Tier 2: Configured AI Provider (OpenAI-compatible or GigaChat) with bounded mini-harness loop
         let cfg = self.load_config().await;
+        let runtime_ctx = build_runtime_context(state).await;
         let mut executed = Vec::new();
         let (source_tag, reply_text): (&'static str, String) = match cfg.active_provider {
             AiProviderKind::Openai => {
@@ -575,55 +555,114 @@ impl AiOrchestrator {
                     "{}/chat/completions",
                     cfg.openai.base_url.trim_end_matches('/')
                 );
-                let mut messages = vec![json!({ "role": "system", "content": SYSTEM_PROMPT })];
+                let sys_prompt = format!("{SYSTEM_PROMPT}\n\n{runtime_ctx}");
+                let mut messages = vec![json!({ "role": "system", "content": sys_prompt })];
                 messages.extend(history_ctx.iter().cloned());
                 messages.push(json!({ "role": "user", "content": clean }));
 
-                let resp = client
-                    .post(&url)
-                    .bearer_auth(&cfg.openai.api_key)
-                    .json(&json!({
+                let tools_schema = openai_tools_schema();
+                let mut final_text = String::new();
+                for step in 0..MAX_TOOL_STEPS {
+                    let allow_tools = step + 1 < MAX_TOOL_STEPS;
+                    let req_body = json!({
                         "model": cfg.openai.model,
                         "messages": messages,
+                        "tools": tools_schema,
+                        "tool_choice": if allow_tools { "auto" } else { "none" },
                         "temperature": 0.2,
-                        "max_tokens": 512,
+                        "max_tokens": 220,
                         "stream": true
-                    }))
-                    .send()
-                    .await
-                    .map_err(|e| {
-                        AppError::Unavailable(format!("Ошибка запроса к OpenAI API: {e}"))
-                    })?;
+                    });
 
-                if !resp.status().is_success() {
-                    let status = resp.status();
-                    let err_body = resp.text().await.unwrap_or_default();
-                    warn!("OpenAI API failed ({status}): {err_body}");
-                    return Err(AppError::Unavailable(format!(
-                        "OpenAI API вернул ошибку {status}"
-                    )));
+                    let resp = client
+                        .post(&url)
+                        .bearer_auth(&cfg.openai.api_key)
+                        .json(&req_body)
+                        .send()
+                        .await
+                        .map_err(|e| {
+                            AppError::Unavailable(format!("Ошибка запроса к OpenAI API: {e}"))
+                        })?;
+
+                    if !resp.status().is_success() {
+                        let status = resp.status();
+                        let err_body = resp.text().await.unwrap_or_default();
+                        warn!("OpenAI API failed ({status}): {err_body}");
+                        return Err(AppError::Unavailable(format!(
+                            "OpenAI API вернул ошибку {status}"
+                        )));
+                    }
+
+                    let sse_res = consume_sse_response(resp, Some(&tx), true).await?;
+                    if !sse_res.tool_calls.is_empty() && allow_tools {
+                        let mut assistant_calls = Vec::with_capacity(sse_res.tool_calls.len());
+                        let mut tool_msgs = Vec::with_capacity(sse_res.tool_calls.len());
+                        for (tc_id, fn_name, args) in sse_res.tool_calls {
+                            debug!(
+                                "openai native streamed tool_call[step={step}]: {fn_name}({args})"
+                            );
+                            let args_str =
+                                serde_json::to_string(&args).unwrap_or_else(|_| "{}".into());
+                            assistant_calls.push(json!({
+                                "id": tc_id,
+                                "type": "function",
+                                "function": {
+                                    "name": fn_name,
+                                    "arguments": args_str
+                                }
+                            }));
+                            let record = execute_tool(&fn_name, args, state).await;
+                            let res_str = serde_json::to_string(&record.result)
+                                .unwrap_or_else(|_| "{}".into());
+                            let _ = tx.send(AiStreamEvent::ToolCall(record.clone())).await;
+                            executed.push(record);
+                            tool_msgs.push(json!({
+                                "role": "tool",
+                                "tool_call_id": tc_id,
+                                "content": res_str
+                            }));
+                        }
+                        messages.push(json!({
+                            "role": "assistant",
+                            "content": if sse_res.content.is_empty() { Value::Null } else { Value::String(sse_res.content) },
+                            "tool_calls": assistant_calls
+                        }));
+                        messages.extend(tool_msgs);
+                        continue;
+                    }
+
+                    if sse_res.streamed_live {
+                        final_text = sse_res.content.trim().to_string();
+                    } else {
+                        let prev_len = executed.len();
+                        let out = parse_prompt_tools_text(
+                            &sse_res.content,
+                            "openai_api",
+                            state,
+                            &mut executed,
+                        )
+                        .await;
+                        for tc in &executed[prev_len..] {
+                            let _ = tx.send(AiStreamEvent::ToolCall(tc.clone())).await;
+                        }
+                        if !out.is_empty() {
+                            let _ = tx.send(AiStreamEvent::Chunk { delta: out.clone() }).await;
+                        }
+                        final_text = out;
+                    }
+                    break;
                 }
-                let sse_res = consume_sse_response(resp, Some(&tx), true).await?;
-                let text = if sse_res.streamed_live {
-                    sse_res.content.trim().to_string()
-                } else {
-                    let prev_len = executed.len();
-                    let out = parse_prompt_tools_text(
-                        &sse_res.content,
-                        "openai_api",
-                        state,
-                        &mut executed,
-                    )
-                    .await;
-                    for tc in &executed[prev_len..] {
-                        let _ = tx.send(AiStreamEvent::ToolCall(tc.clone())).await;
-                    }
-                    if !out.is_empty() {
-                        let _ = tx.send(AiStreamEvent::Chunk { delta: out.clone() }).await;
-                    }
-                    out
-                };
-                ("openai_api", text)
+
+                if final_text.is_empty() {
+                    let fallback = default_tool_fallback(&executed);
+                    let _ = tx
+                        .send(AiStreamEvent::Chunk {
+                            delta: fallback.clone(),
+                        })
+                        .await;
+                    final_text = fallback;
+                }
+                ("openai_api", final_text)
             }
             AiProviderKind::Gigachat => {
                 if cfg.gigachat.auth_key.is_empty() {
@@ -631,104 +670,99 @@ impl AiOrchestrator {
                         "GigaChat не настроен, а команда не распознана локальным парсером".into(),
                     ));
                 }
-                let mut messages =
-                    vec![json!({ "role": "system", "content": GIGACHAT_SYSTEM_PROMPT })];
+                let sys_prompt = format!("{SYSTEM_PROMPT}\n\n{runtime_ctx}");
+                let mut messages = vec![json!({ "role": "system", "content": sys_prompt })];
                 messages.extend(history_ctx.iter().cloned());
                 messages.push(json!({ "role": "user", "content": clean }));
 
-                let req_body = json!({
-                    "model": cfg.gigachat.model,
-                    "messages": messages,
-                    "functions": gigachat_functions_schema(),
-                    "function_call": "auto",
-                    "temperature": 0.2,
-                    "max_tokens": 512,
-                    "stream": true
-                });
-
-                let sse_res = self
-                    .post_gigachat_chat_stream(&cfg.gigachat, &sid, &req_body, Some(&tx))
-                    .await?;
-
-                if let Some((fn_name, args)) = sse_res.function_call {
-                    debug!("gigachat native streamed function_call: {fn_name}({args})");
-                    let record = execute_tool(&fn_name, args.clone(), state).await;
-                    let fn_result_str =
-                        serde_json::to_string(&record.result).unwrap_or_else(|_| "{}".into());
-                    let _ = tx.send(AiStreamEvent::ToolCall(record.clone())).await;
-                    executed.push(record);
-
-                    messages.push(json!({
-                        "role": "assistant",
-                        "content": "",
-                        "function_call": {
-                            "name": fn_name,
-                            "arguments": args
-                        }
-                    }));
-                    messages.push(json!({
-                        "role": "function",
-                        "name": fn_name,
-                        "content": fn_result_str
-                    }));
-
-                    let followup_body = json!({
+                let fn_schema = gigachat_functions_schema();
+                let mut final_text = String::new();
+                for step in 0..MAX_TOOL_STEPS {
+                    let allow_tools = step + 1 < MAX_TOOL_STEPS;
+                    let req_body = json!({
                         "model": cfg.gigachat.model,
                         "messages": messages,
-                        "function_call": "none",
+                        "functions": fn_schema,
+                        "function_call": if allow_tools { "auto" } else { "none" },
                         "temperature": 0.2,
-                        "max_tokens": 256,
+                        "max_tokens": if allow_tools { 180 } else { 256 },
                         "stream": true
                     });
-                    let reply = match self
-                        .post_gigachat_chat_stream(&cfg.gigachat, &sid, &followup_body, Some(&tx))
+
+                    let sse_res = match self
+                        .post_gigachat_chat_stream(&cfg.gigachat, &sid, &req_body, Some(&tx))
                         .await
                     {
-                        Ok(followup_res) => {
-                            let trimmed = followup_res.content.trim().to_string();
-                            if trimmed.is_empty() {
-                                let fallback = "Готово.".to_string();
-                                let _ = tx
-                                    .send(AiStreamEvent::Chunk {
-                                        delta: fallback.clone(),
-                                    })
-                                    .await;
-                                fallback
-                            } else {
-                                trimmed
-                            }
+                        Ok(res) => res,
+                        Err(e) if step > 0 => {
+                            warn!("GigaChat follow-up stream failed at step {step}: {e}");
+                            break;
                         }
-                        Err(e) => {
-                            warn!("GigaChat follow-up stream failed: {e}");
-                            let fallback = "Готово.".to_string();
-                            let _ = tx
-                                .send(AiStreamEvent::Chunk {
-                                    delta: fallback.clone(),
-                                })
-                                .await;
-                            fallback
-                        }
+                        Err(e) => return Err(e),
                     };
-                    ("gigachat", reply)
-                } else if sse_res.streamed_live {
-                    let trimmed = sse_res.content.trim().to_string();
-                    ("gigachat", trimmed)
-                } else {
-                    let prev_len = executed.len();
-                    let out =
-                        parse_prompt_tools_text(&sse_res.content, "gigachat", state, &mut executed)
-                            .await;
-                    for tc in &executed[prev_len..] {
-                        let _ = tx.send(AiStreamEvent::ToolCall(tc.clone())).await;
+
+                    if let Some((fn_name, args)) = sse_res.function_call {
+                        if allow_tools {
+                            debug!("gigachat native streamed function_call[step={step}]: {fn_name}({args})");
+                            let record = execute_tool(&fn_name, args.clone(), state).await;
+                            let fn_result_str = serde_json::to_string(&record.result)
+                                .unwrap_or_else(|_| "{}".into());
+                            let _ = tx.send(AiStreamEvent::ToolCall(record.clone())).await;
+                            executed.push(record);
+
+                            messages.push(json!({
+                                "role": "assistant",
+                                "content": "",
+                                "function_call": {
+                                    "name": fn_name,
+                                    "arguments": args
+                                }
+                            }));
+                            messages.push(json!({
+                                "role": "function",
+                                "name": fn_name,
+                                "content": fn_result_str
+                            }));
+                            continue;
+                        }
                     }
-                    if !out.is_empty() {
-                        let _ = tx.send(AiStreamEvent::Chunk { delta: out.clone() }).await;
+
+                    if sse_res.streamed_live {
+                        final_text = sse_res.content.trim().to_string();
+                    } else {
+                        let prev_len = executed.len();
+                        let out = parse_prompt_tools_text(
+                            &sse_res.content,
+                            "gigachat",
+                            state,
+                            &mut executed,
+                        )
+                        .await;
+                        for tc in &executed[prev_len..] {
+                            let _ = tx.send(AiStreamEvent::ToolCall(tc.clone())).await;
+                        }
+                        if !out.is_empty() {
+                            let _ = tx.send(AiStreamEvent::Chunk { delta: out.clone() }).await;
+                        }
+                        final_text = out;
                     }
-                    ("gigachat", out)
+                    break;
                 }
+
+                if final_text.is_empty() {
+                    let fallback = default_tool_fallback(&executed);
+                    let _ = tx
+                        .send(AiStreamEvent::Chunk {
+                            delta: fallback.clone(),
+                        })
+                        .await;
+                    final_text = fallback;
+                }
+                ("gigachat", final_text)
             }
         };
 
+        let reply_text = sanitize_voice_response(&reply_text);
         let tc_json = serde_json::to_string(&executed).ok();
         let _ = sqlx::query(
             "INSERT INTO ai_history (session_id, role, content, tool_calls_json) VALUES (?, 'assistant', ?, ?)",
@@ -750,9 +784,119 @@ impl AiOrchestrator {
     }
 }
 
+fn default_tool_fallback(executed: &[ToolCallRecord]) -> String {
+    if let Some(last) = executed.last() {
+        if !last.success {
+            return "Не удалось выполнить команду.".to_string();
+        }
+    }
+    "Готово.".to_string()
+}
+
+/// Build a compact, secret-free snapshot of speaker & smart-home state for the LLM system prompt.
+async fn build_runtime_context(state: &AppState) -> String {
+    let vol = state.audio.get_volume();
+    let muted = state.audio.is_muted();
+    let music = state.music.get_status().await;
+    let music_line = match music.current_track {
+        Some(ref t) if music.status == crate::music::PlaybackStatus::Playing => {
+            format!("играет «{}»", t.title)
+        }
+        Some(ref t) => format!("на паузе «{}»", t.title),
+        None => "не играет".to_string(),
+    };
+
+    let mut lines = vec![
+        "Текущее состояние колонки и умного дома:".to_string(),
+        format!(
+            "- Громкость: {vol}%{}",
+            if muted { " (без звука)" } else { "" }
+        ),
+        format!("- Музыка: {music_line}"),
+    ];
+
+    if let Ok(devs) = state.smarthome.list_devices().await {
+        let mut rooms: Vec<String> = Vec::new();
+        for d in &devs {
+            let r = d.room.trim();
+            if !r.is_empty() && !rooms.iter().any(|x| x.eq_ignore_ascii_case(r)) {
+                rooms.push(r.to_string());
+            }
+        }
+        if rooms.is_empty() {
+            lines.push("- Комнаты: нет".to_string());
+        } else {
+            lines.push(format!("- Комнаты: {}", rooms.join(", ")));
+        }
+
+        if devs.is_empty() {
+            lines.push("- Устройства: нет добавленных".to_string());
+        } else {
+            lines.push("- Устройства:".to_string());
+            for d in devs.iter().take(MAX_CONTEXT_DEVICES) {
+                let status = if d.online {
+                    "онлайн"
+                } else {
+                    "оффлайн"
+                };
+                let power = d
+                    .state
+                    .power
+                    .map(|on| if on { "вкл" } else { "выкл" })
+                    .unwrap_or("?");
+                lines.push(format!(
+                    "  • «{}» [комната: {}, тип: {}, {}, {}]",
+                    d.name, d.room, d.type_label, status, power
+                ));
+            }
+            if devs.len() > MAX_CONTEXT_DEVICES {
+                lines.push(format!(
+                    "  • …и ещё {} (вызови list_smart_devices)",
+                    devs.len() - MAX_CONTEXT_DEVICES
+                ));
+            }
+        }
+    }
+
+    if let Ok(scenes) = state.smarthome.list_scenes().await {
+        if !scenes.is_empty() {
+            let names: Vec<String> = scenes
+                .into_iter()
+                .map(|s| format!("«{}»", s.name))
+                .collect();
+            lines.push(format!("- Сценарии: {}", names.join(", ")));
+        }
+    }
+
+    lines.push(
+        "Для одного устройства вызывай set_smart_device_power с точным именем из списка; для всей комнаты — set_room_power с точным названием комнаты."
+            .to_string(),
+    );
+    lines.join("\n")
+}
+
+/// Collect valid rooms and device names to attach to smart-home tool errors so the LLM can self-correct.
+async fn smart_home_hint(state: &AppState) -> Value {
+    let devs = state.smarthome.list_devices().await.unwrap_or_default();
+    let mut rooms: Vec<String> = Vec::new();
+    let mut names: Vec<String> = Vec::with_capacity(devs.len());
+    for d in devs {
+        let r = d.room.trim();
+        if !r.is_empty() && !rooms.iter().any(|x| x.eq_ignore_ascii_case(r)) {
+            rooms.push(r.to_string());
+        }
+        names.push(format!("{} ({})", d.name, d.room));
+    }
+    json!({
+        "available_rooms": rooms,
+        "available_devices": names,
+    })
+}
+
 struct SseStreamResult {
     content: String,
     function_call: Option<(String, Value)>,
+    tool_calls: Vec<(String, String, Value)>,
     streamed_live: bool,
 }
 
@@ -769,6 +913,8 @@ async fn consume_sse_response(
     let mut fn_args_str = String::new();
     let mut fn_args_obj: Option<Value> = None;
     let mut has_fn_call = false;
+    let mut oai_tools: std::collections::BTreeMap<usize, (String, String, String)> =
+        std::collections::BTreeMap::new();
     let mut decided_live: Option<bool> = if buffer_if_json_brace {
         None
     } else {
@@ -811,6 +957,29 @@ async fn consume_sse_response(
                     match args {
                         Value::String(s) => fn_args_str.push_str(s),
                         other => fn_args_obj = Some(other.clone()),
+                    }
+                }
+                continue;
+            }
+
+            if let Some(tc_arr) = val
+                .pointer("/choices/0/delta/tool_calls")
+                .or_else(|| val.pointer("/choices/0/message/tool_calls"))
+                .and_then(|v| v.as_array())
+            {
+                has_fn_call = true;
+                for item in tc_arr {
+                    let idx = item.get("index").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                    let entry = oai_tools.entry(idx).or_default();
+                    if let Some(id) = item.get("id").and_then(|v| v.as_str()) {
+                        entry.0 = id.to_string();
+                    }
+                    if let Some(name) = item.pointer("/function/name").and_then(|v| v.as_str()) {
+                        entry.1.push_str(name);
+                    }
+                    if let Some(args) = item.pointer("/function/arguments").and_then(|v| v.as_str())
+                    {
+                        entry.2.push_str(args);
                     }
                 }
                 continue;
@@ -864,7 +1033,7 @@ async fn consume_sse_response(
         }
     }
 
-    let function_call = if has_fn_call && !fn_name.is_empty() {
+    let function_call = if !fn_name.is_empty() {
         let args = if let Some(obj) = fn_args_obj {
             obj
         } else if !fn_args_str.trim().is_empty() {
@@ -877,10 +1046,31 @@ async fn consume_sse_response(
         None
     };
 
-    let is_live = decided_live.unwrap_or(false) && function_call.is_none();
+    let tool_calls: Vec<(String, String, Value)> = oai_tools
+        .into_iter()
+        .filter_map(|(idx, (id, name, args_str))| {
+            if name.is_empty() {
+                return None;
+            }
+            let call_id = if id.is_empty() {
+                format!("call_{idx}")
+            } else {
+                id
+            };
+            let args = if args_str.trim().is_empty() {
+                json!({})
+            } else {
+                serde_json::from_str::<Value>(&args_str).unwrap_or_else(|_| json!({}))
+            };
+            Some((call_id, name, args))
+        })
+        .collect();
+
+    let is_live = decided_live.unwrap_or(false) && function_call.is_none() && tool_calls.is_empty();
     Ok(SseStreamResult {
         content: full_content,
         function_call,
+        tool_calls,
         streamed_live: is_live,
     })
 }
@@ -987,11 +1177,11 @@ fn gigachat_functions_schema() -> Value {
         },
         {
             "name": "set_volume",
-            "description": "Установить громкость колонки (0-85%)",
+            "description": "Установить громкость колонки (0-100%)",
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "volume": { "type": "integer", "description": "Громкость от 0 до 85" }
+                    "volume": { "type": "integer", "description": "Громкость от 0 до 100" }
                 },
                 "required": ["volume"]
             }
@@ -1003,7 +1193,7 @@ fn gigachat_functions_schema() -> Value {
                 "type": "object",
                 "properties": {
                     "query": { "type": "string", "description": "Исполнитель, трек или радиостанция" },
-                    "source": { "type": "string", "enum": ["ytsearch", "ytmsearch", "ymsearch", "scsearch"], "description": "Источник поиска" }
+                    "source": { "type": "string", "enum": ["ytsearch", "ytmsearch", "ymsearch", "vksearch", "scsearch"], "description": "Источник поиска" }
                 },
                 "required": ["query"]
             }
@@ -1030,7 +1220,7 @@ fn gigachat_functions_schema() -> Value {
                 "type": "object",
                 "properties": {
                     "query": { "type": "string", "description": "Поисковый запрос" },
-                    "source": { "type": "string", "description": "Источник поиска" }
+                    "source": { "type": "string", "enum": ["ytsearch", "ytmsearch", "ymsearch", "vksearch", "scsearch"], "description": "Источник поиска" }
                 },
                 "required": ["query"]
             }
@@ -1133,6 +1323,25 @@ fn gigachat_functions_schema() -> Value {
     ])
 }
 
+/// OpenAI-compatible `tools` schema derived from the single 22-tool registry.
+fn openai_tools_schema() -> Value {
+    let fns = gigachat_functions_schema();
+    let wrapped: Vec<Value> = fns
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .map(|f| {
+                    json!({
+                        "type": "function",
+                        "function": f
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Value::Array(wrapped)
+}
+
 /// Execute one of the strictly typed tools.
 pub async fn execute_tool(name: &str, args: Value, state: &AppState) -> ToolCallRecord {
     let res: AppResult<Value> = match name {
@@ -1156,6 +1365,7 @@ pub async fn execute_tool(name: &str, args: Value, state: &AppState) -> ToolCall
         }
         "list_alarms" => state.scheduler.list_alarms().await.map(|a| json!(a)),
         "snooze_alarm" => {
+            state.audio.stop_alarm().await;
             let mins = args.get("minutes").and_then(|v| v.as_i64()).unwrap_or(5);
             state
                 .scheduler
@@ -1311,12 +1521,43 @@ pub async fn execute_tool(name: &str, args: Value, state: &AppState) -> ToolCall
             success: true,
             result: val,
         },
-        Err(e) => ToolCallRecord {
-            tool: name.to_string(),
-            success: false,
-            result: json!({ "error": e.to_string() }),
-        },
+        Err(e) => {
+            let mut result = json!({ "error": e.to_string() });
+            if matches!(
+                name,
+                "get_smart_device_state"
+                    | "set_smart_device_power"
+                    | "control_smart_device"
+                    | "set_room_power"
+                    | "set_smart_device_brightness"
+                    | "set_smart_device_color"
+            ) {
+                result["hint"] = smart_home_hint(state).await;
+            }
+            ToolCallRecord {
+                tool: name.to_string(),
+                success: false,
+                result,
+            }
+        }
     }
+}
+
+/// Strip dangling 1-char ASR artifacts attached after punctuation (e.g. "выключи свет.ы" -> "выключи свет")
+/// while leaving numeric decimals like "23.5" intact.
+fn clean_asr_artifacts(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(pos) = trimmed.rfind(['.', ',', '!', '?']) {
+        let tail = trimmed[pos + 1..].trim();
+        let tail_chars = tail.chars().count();
+        if (tail_chars == 1 || tail_chars == 2) && tail.chars().all(|c| c.is_alphabetic()) {
+            let head = trimmed[..pos].trim_end_matches(['.', '!', '?', ',', ';', ':', ' ']);
+            if !head.is_empty() {
+                return head.to_string();
+            }
+        }
+    }
+    trimmed.to_string()
 }
 
 /// Deterministic fast local Russian parser for common speaker commands.
@@ -1324,7 +1565,78 @@ async fn try_local_command(
     text: &str,
     state: &AppState,
 ) -> AppResult<Option<(String, Vec<ToolCallRecord>)>> {
-    let low = text.to_lowercase();
+    let mut low = clean_asr_artifacts(text)
+        .to_lowercase()
+        .trim_end_matches(['.', '!', '?', ',', ';', ':'])
+        .trim()
+        .to_string();
+    // Strip common leading/trailing voice fillers (adapted from newfpv/YaJarvis fastcmd.rs, MIT)
+    for filler in [
+        "э-э,",
+        "э-э",
+        "ээ,",
+        "ээ",
+        "эм,",
+        "ну,",
+        "ну",
+        "эй,",
+        "эй",
+        "слушай,",
+        "слушай",
+        "короче,",
+        "короче",
+        "так,",
+    ] {
+        if let Some(rest) = low.strip_prefix(filler) {
+            low = rest.trim().to_string();
+        }
+    }
+    if let Some(rest) = low.strip_suffix(" пожалуйста") {
+        low = rest.trim().to_string();
+    }
+    // Stop ringing alarm
+    if matches!(
+        low.as_str(),
+        "выключи будильник"
+            | "отключи будильник"
+            | "останови будильник"
+            | "стоп будильник"
+            | "убери будильник"
+    ) || (state.audio.is_alarm_ringing()
+        && matches!(
+            low.as_str(),
+            "стоп"
+                | "хватит"
+                | "выключи"
+                | "отключи"
+                | "замолчи"
+                | "отбой"
+                | "тихо"
+                | "прекрати"
+                | "остановись"
+        ))
+    {
+        state.audio.stop_alarm().await;
+        return Ok(Some(("Будильник выключен.".to_string(), vec![])));
+    }
+    // Instant stop / quiet synonyms without LLM
+    if matches!(
+        low.as_str(),
+        "хватит" | "замолчи" | "отбой" | "тихо" | "прекрати" | "остановись" | "стоп говорить"
+    ) {
+        let tc = execute_tool("stop_music", json!({}), state).await;
+        return Ok(Some(("Хорошо, останавливаю.".to_string(), vec![tc])));
+    }
+    // Normalize reverse verb order for smart home commands (e.g. "свет включи" -> "включи свет")
+    if let Some(dev) = low.strip_suffix(" включи").map(str::trim) {
+        if !dev.is_empty() && !dev.contains("включи") {
+            low = format!("включи {dev}");
+        }
+    } else if let Some(dev) = low.strip_suffix(" выключи").map(str::trim) {
+        if !dev.is_empty() && !dev.contains("выключи") {
+            low = format!("выключи {dev}");
+        }
+    }
 
     // 1. Volume
     if low.contains("громкост") || low.starts_with("звук ") {
@@ -1336,11 +1648,7 @@ async fn try_local_command(
                 .get("volume")
                 .and_then(|v| v.as_u64())
                 .unwrap_or(vol as u64);
-            let msg = if vol > 85 {
-                format!("Громкость установлена на {applied}% (ограничено безопасным порогом 85%).")
-            } else {
-                format!("Громкость установлена на {applied}%.")
-            };
+            let msg = format!("Громкость установлена на {applied}%.");
             return Ok(Some((msg, vec![tc])));
         }
         if low.contains("тише") {
@@ -1349,7 +1657,7 @@ async fn try_local_command(
             return Ok(Some((format!("Сделала тише, громкость {cur}%."), vec![tc])));
         }
         if low.contains("громче") {
-            let cur = (state.audio.get_volume() + 15).min(85);
+            let cur = (state.audio.get_volume() + 15).min(100);
             let tc = execute_tool("set_volume", json!({ "volume": cur }), state).await;
             return Ok(Some((
                 format!("Сделала громче, громкость {cur}%."),
@@ -1472,7 +1780,7 @@ async fn try_local_command(
             return Ok(Some((format!("Выключаю: {dev_name}."), vec![tc])));
         }
     }
-    if let Some(rest) = strip_any(&low, &["включи "]) {
+    if let Some(rest) = strip_any(&low, &["включи ", "зажги "]) {
         if let Some(room) = strip_any(rest, &["всё в ", "все в "]) {
             let tc =
                 execute_tool("set_room_power", json!({ "room": room, "on": true }), state).await;
@@ -1506,13 +1814,19 @@ async fn try_local_command(
         &low,
         &["включи музыку ", "включи радио ", "поставь ", "включи "],
     ) {
-        let tc = execute_tool("play_music", json!({ "query": rest }), state).await;
+        let (source_opt, cleaned_query) = extract_music_source_and_query(rest);
+        let args = if let Some(src) = source_opt {
+            json!({ "query": cleaned_query, "source": src })
+        } else {
+            json!({ "query": cleaned_query })
+        };
+        let tc = execute_tool("play_music", args, state).await;
         if tc.success {
             let title = tc
                 .result
                 .pointer("/current_track/title")
                 .and_then(|v| v.as_str())
-                .unwrap_or(rest);
+                .unwrap_or(&cleaned_query);
             return Ok(Some((format!("Включаю: {title}."), vec![tc])));
         }
         let err = tc
@@ -1520,7 +1834,12 @@ async fn try_local_command(
             .get("error")
             .and_then(|v| v.as_str())
             .unwrap_or("ошибка");
-        return Ok(Some((format!("Не удалось включить: {err}."), vec![tc])));
+        let msg = if err.to_lowercase().contains("не найдено") {
+            format!("Не нашёл «{cleaned_query}».")
+        } else {
+            "Не получилось включить.".to_string()
+        };
+        return Ok(Some((msg, vec![tc])));
     }
 
     // 6. Status
@@ -1576,6 +1895,92 @@ fn extract_hh_mm(s: &str) -> Option<String> {
     None
 }
 
+pub fn extract_music_source_and_query(raw: &str) -> (Option<&'static str>, String) {
+    let trimmed = raw.trim();
+    let suffixes: &[(&str, &'static str)] = &[
+        ("в яндекс музыке", "ymsearch"),
+        ("на яндекс музыке", "ymsearch"),
+        ("с яндекс музыки", "ymsearch"),
+        ("яндекс музыка", "ymsearch"),
+        ("в вк музыке", "vksearch"),
+        ("на вк музыке", "vksearch"),
+        ("в vk музыке", "vksearch"),
+        ("в вконтакте", "vksearch"),
+        ("во вконтакте", "vksearch"),
+        ("вконтакте", "vksearch"),
+        ("в вк", "vksearch"),
+        ("в vk", "vksearch"),
+        ("на саундклауде", "scsearch"),
+        ("в саундклауде", "scsearch"),
+        ("в саундклауд", "scsearch"),
+        ("на soundcloud", "scsearch"),
+        ("в soundcloud", "scsearch"),
+        ("на ютуб музыке", "ytmsearch"),
+        ("в ютуб музыке", "ytmsearch"),
+        ("на youtube music", "ytmsearch"),
+        ("в youtube music", "ytmsearch"),
+        ("на ютубе", "ytsearch"),
+        ("в ютубе", "ytsearch"),
+        ("на youtube", "ytsearch"),
+        ("в youtube", "ytsearch"),
+    ];
+    for (suffix, source) in suffixes {
+        if let Some(prefix) = trimmed.strip_suffix(suffix) {
+            let q = prefix.trim().trim_end_matches(',').trim();
+            if !q.is_empty() {
+                return (Some(source), q.to_string());
+            }
+        }
+    }
+    (None, trimmed.to_string())
+}
+
+fn sanitize_voice_response(raw: &str) -> String {
+    // Strip fenced ```...``` code blocks completely.
+    let mut no_code = String::with_capacity(raw.len());
+    let mut rest = raw;
+    while let Some(start) = rest.find("```") {
+        no_code.push_str(&rest[..start]);
+        let after_start = &rest[start + 3..];
+        if let Some(end) = after_start.find("```") {
+            rest = &after_start[end + 3..];
+        } else {
+            rest = "";
+            break;
+        }
+    }
+    no_code.push_str(rest);
+
+    // Strip markdown noise and collapse whitespace.
+    let cleaned: String = no_code
+        .chars()
+        .map(|c| match c {
+            '`' | '*' | '#' | '~' => ' ',
+            '\n' | '\r' | '\t' => ' ',
+            _ => c,
+        })
+        .collect();
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.is_empty() {
+        return "Я не могу озвучить программный код.".to_string();
+    }
+
+    if collapsed.chars().count() <= MAX_VOICE_RESPONSE_CHARS {
+        return collapsed;
+    }
+
+    let cut: String = collapsed.chars().take(MAX_VOICE_RESPONSE_CHARS).collect();
+    if let Some(idx) = cut.rfind(['.', '!', '?']) {
+        if idx > cut.len() / 3 {
+            return cut[..=idx].trim().to_string();
+        }
+    }
+    if let Some(idx) = cut.rfind(' ') {
+        return cut[..idx].trim().to_string();
+    }
+    cut
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1598,11 +2003,74 @@ mod tests {
     }
 
     #[test]
+    fn openai_tools_schema_wraps_all_22_tools() {
+        let tools = openai_tools_schema();
+        let arr = tools.as_array().expect("tools schema must be an array");
+        assert_eq!(arr.len(), 22);
+        for item in arr {
+            assert_eq!(item.get("type").and_then(|v| v.as_str()), Some("function"));
+            assert!(item
+                .pointer("/function/name")
+                .and_then(|v| v.as_str())
+                .is_some());
+        }
+    }
+
+    #[test]
+    fn clean_asr_artifacts_strips_trailing_noise_keeps_decimals() {
+        assert_eq!(clean_asr_artifacts("выключи свет.ы"), "выключи свет");
+        assert_eq!(clean_asr_artifacts("включи лампу. а"), "включи лампу");
+        assert_eq!(clean_asr_artifacts("температура 23.5"), "температура 23.5");
+        assert_eq!(clean_asr_artifacts("привет"), "привет");
+    }
+
+    #[test]
     fn ai_multi_config_defaults_and_serde() {
         let cfg: AiMultiConfig = serde_json::from_str("{}").unwrap();
         assert_eq!(cfg.active_provider, AiProviderKind::Openai);
         assert_eq!(cfg.gigachat.scope, "GIGACHAT_API_PERS");
         assert_eq!(cfg.gigachat.model, "GigaChat");
         assert!(!cfg.gigachat.insecure_tls);
+    }
+
+    #[test]
+    fn sanitize_voice_response_strips_code_and_caps_length() {
+        let with_code = "Вот пример:\n```rust\nfn main() { println!(\"hi\"); }\n```\nГотово!";
+        assert_eq!(sanitize_voice_response(with_code), "Вот пример: Готово!");
+
+        let code_only = "```python\nprint(123)\n```";
+        assert_eq!(
+            sanitize_voice_response(code_only),
+            "Я не могу озвучить программный код."
+        );
+
+        let long = "Первое короткое предложение. ".repeat(20);
+        let out = sanitize_voice_response(&long);
+        assert!(out.chars().count() <= MAX_VOICE_RESPONSE_CHARS);
+        assert!(out.ends_with('.'));
+    }
+
+    #[test]
+    fn extracts_music_source_from_russian_query() {
+        assert_eq!(
+            extract_music_source_and_query("кино в яндекс музыке"),
+            (Some("ymsearch"), "кино".to_string())
+        );
+        assert_eq!(
+            extract_music_source_and_query("ддт в вк музыке"),
+            (Some("vksearch"), "ддт".to_string())
+        );
+        assert_eq!(
+            extract_music_source_and_query("лоуфай на саундклауде"),
+            (Some("scsearch"), "лоуфай".to_string())
+        );
+        assert_eq!(
+            extract_music_source_and_query("джаз на ютуб музыке"),
+            (Some("ytmsearch"), "джаз".to_string())
+        );
+        assert_eq!(
+            extract_music_source_and_query("европа плюс"),
+            (None, "европа плюс".to_string())
+        );
     }
 }

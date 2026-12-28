@@ -212,7 +212,10 @@ impl SchedulerService {
                     warn!("Scheduler tick error: {e}");
                 }
                 tokio::select! {
-                    _ = cancel.cancelled() => break,
+                    _ = cancel.cancelled() => {
+                        self.audio.stop_alarm().await;
+                        break;
+                    }
                     _ = self.notify.notified() => {},
                     _ = tokio::time::sleep(tokio::time::Duration::from_secs(5)) => {},
                 }

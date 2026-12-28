@@ -338,12 +338,8 @@ pub async fn auth_middleware(
     let path = req.uri().path();
     if path == "/health"
         || path == "/auth/login"
-        || path == "/sst/out"
-        || path == "/stt/out"
         || path == "/api/health"
         || path == "/api/auth/login"
-        || path == "/api/sst/out"
-        || path == "/api/stt/out"
     {
         return Ok(next.run(req).await);
     }
