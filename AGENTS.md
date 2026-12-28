@@ -27,7 +27,7 @@ AI coding guidelines, architectural invariants, and verification protocols for a
 5. **Add AI slop:** Keep UI strictly functional (`kill-ai-slop`: no violet gradients, no heading emoji, no superfluous fluff).
 6. **Use cloud STT/TTS:** Speech recognition (Sherpa-ONNX GigaAM v2, Vosk) and synthesis (Silero RU, offline WAV tone generator) MUST run strictly local on-device. Never call cloud Whisper/TTS APIs. Cloud LLM providers (OpenAI-compatible API, GigaChat) and music streaming are optional cloud layers; their unavailability must not block local features.
 7. **Unauthorized `git push`:** Never push without explicit user request.
-8. **Push during `.img` build:** If CI `.img` build is active, require **double confirmation** before pushing or re-triggering.
+8. **Release bundle safety:** If a CI release bundle build is active, require **double confirmation** before pushing or re-triggering.
 9. **Pollute repo with dev scripts:** Never commit one-off flash/debug scripts, container tests, or hardcoded IPs/passwords. Store developer scratch tools strictly in `temp/` (gitignored).
 10. **Leave debug artifacts in production code:** No `println!`/`eprintln!`, ad-hoc counters, or dummy fields in `crates/kamishd`. Use structured `tracing::{trace, debug, info, warn, error}!`. Mocks belong in `tests/` or `#[cfg(test)]`.
 11. **Cite line numbers:** Never cite line numbers (`file.rs:120`) in code, comments, commits, or docs. Reference stable identifiers only (e.g. `AudioManager::set_volume` in `crates/kamishd/src/audio/mod.rs`).
@@ -37,7 +37,7 @@ AI coding guidelines, architectural invariants, and verification protocols for a
 2. **Acoustic safety:** Software volume ceiling is hard-capped at **85%** (`SAFE_VOLUME_CEILING`). Never bypass.
 3. **Controlled resource footprint:** Keep `kamishd` lightweight with SQLite WAL mode and SQLx connection pooling; account for persistent Python speech workers and Lavalink JVM (`-Xmx256m`) in system memory budgets.
 4. **Preserve code integrity:** Keep existing comments, docs, and conventions intact. Make focused, minimal edits.
-5. **Release-only `.img` CI:** Automated disk image builds run ONLY on published releases (`release: published`), not on every push.
+5. **Release-only bundle packaging:** Automated Armbian release bundle packaging (`kamish-armbian-arm64-<version>.tar.gz`) runs ONLY on published releases (`release: published`) or manual dispatch, not on every push.
 6. **File encoding (LF, no BOM):** Save all files (especially `.sh`, `.rs`, `.toml`, Make, systemd configs) as **UTF-8 without BOM** and **LF** line endings.
 7. **Async task safety:** Every `tokio::spawn` background task MUST support cooperative cancellation (`tokio_util::sync::CancellationToken`). Never hold cyclic strong `Arc<T>` references in persistent workers (use `Weak<T>` where needed) to ensure graceful shutdown and prevent memory leaks.
 8. **Backward-compatible state & schemas:** New fields in persistent structs (`kv_state`, config, DTOs) MUST have `#[serde(default)]` or `Option<T>`. Database migrations must bump `PRAGMA user_version` without data corruption.
@@ -79,7 +79,7 @@ cd frontend && npm run build
 | **System & Net** | `crates/kamishd/src/{system,network,vpn}/mod.rs` | `nmcli` Wi-Fi & `Kamish-Setup` AP, BlueZ, `sing-box` VLESS Reality, logs, mDNS |
 | **Hardware** | `crates/kamishd/src/system/mod.rs`, `audio/mod.rs` | Thermal sysfs (`>= 80 C` throttling), NPU, LED, power button, 85% volume cap |
 | **SPA UI** | `frontend/src/` | React 19, TypeScript, Vite, Tailwind CSS, Axum `ServeDir` (`frontend/dist`) |
-| **Deployment** | `deploy/`, `scripts/`, `firmware/` | Armbian runtime provisioning (`provision-board-runtime.sh`), systemd units, legacy Buildroot |
+| **Deployment** | `deploy/`, `scripts/` | Armbian Debian LTS runtime provisioning (`provision-board-runtime.sh`), systemd units, CI release bundle |
 
 ---
 
