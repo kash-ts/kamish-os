@@ -1,0 +1,15 @@
+[package]
+name = "kamish-plugin-yandexhome"
+version = "0.3.0"
+edition = "2021"
+description = "Standalone Yandex Smart Home plugin for Kamish OS"
+
+[[bin]]
+name = "kamish-plugin-yandexhome"
+path = "src/main.rs"
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.41", features = ["rt-multi-thread", "macros", "io-util", "io-std", "time"] }

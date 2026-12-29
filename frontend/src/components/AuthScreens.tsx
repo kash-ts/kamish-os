@@ -56,7 +56,7 @@ export const LoginScreen: React.FC<{ onSuccess: (user: AuthUser) => void }> = ({
         className="w-full max-w-sm bg-white border border-slate-200 rounded-xl p-6 space-y-5 shadow-xs"
       >
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <div className="text-[13px] font-semibold text-slate-400">
             Kamish OS
           </div>
           <h1 className="text-xl mt-1">Вход в панель</h1>

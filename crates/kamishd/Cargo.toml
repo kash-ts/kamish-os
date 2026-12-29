@@ -42,6 +42,13 @@ md-5 = "0.10"
 crc = "3.4"
 rand = "0.9"
 libc = "0.2"
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+base64 = "0.22"
+hex = "0.4"
+tar = "0.4"
+flate2 = "1.0"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+semver = "1.0"
 sonora-aec3 = "0.3.0"
 sonora-ns = "0.3.0"
 

@@ -1,3 +1,5 @@
+pub mod updater;
+
 use crate::events::EventBus;
 use serde::Serialize;
 use serde_json::json;

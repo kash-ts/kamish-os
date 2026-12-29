@@ -10,7 +10,7 @@
 |---|---|---|
 | **Вычислительный модуль** | Orange Pi 4 Pro | SoC Allwinner A733 (ARM64, 4+4 ядра, NPU `/dev/vipcore`) |
 | **Оперативная память** | 4 GB LPDDR4 | Ядро `kamishd` <= 60 MB RSS; с учётом Python-воркеров (Sherpa/Vosk/Silero) и Lavalink JVM (`-Xmx256m`) общий бюджет <= 1.2 GB |
-| **Хранилище** | MicroSD / eMMC / NVMe | SQLite `/var/lib/kamish/kamish.db` в режиме WAL (`PRAGMA user_version = 4`), журнал событий в UI ограничен 1000 последними строками |
+| **Хранилище** | MicroSD / eMMC / NVMe | SQLite `/var/lib/kamish/kamish.db` в режиме WAL (`PRAGMA user_version = 7`), журнал событий в UI ограничен 1000 последними строками |
 | **Целевая ОС** | Armbian / Debian ARM64 | Ядро Linux `6.6.98-vendor-sun60iw2`, systemd (`kamishd.service`, `kamish-lavalink.service`) |
 | **Аудиопроцессор (Вход)** | Seeed ReSpeaker XVF3800 | 4-микрофонный массив, USB Audio Class, аппаратный AEC/Beamforming |
 | **Формат аудиовхода** | 16 кГц, 16 бит PCM, Mono | Буферизация и детекция речи через `arecord` + RMS / Silero VAD |
@@ -41,12 +41,16 @@
    - Сессии хранятся в таблице `sessions` (токены UUID, TTL 7 суток, cookie `kamish_session` с флагом `HttpOnly` или `Authorization: Bearer <token>`).
    - При первом запуске создаётся пользователь `admin` с обязательным требованием смены пароля (`must_change_password = 1`).
    - Middleware блокирует доступ ко всем закрытым маршрутам кодом **403 Forbidden** (`PASSWORD_CHANGE_REQUIRED`) до смены дефолтного пароля.
-2. **Изоляция ИИ-оркестратора**:
+2. **Изоляция ИИ-оркестратора и безопасность выполнения**:
    - Языковая модель не имеет доступа к Shell, файловой системе хоста или переменным окружения.
    - Взаимодействие осуществляется исключительно через строго типизированный реестр из **22 инструментов** (*Tool Registry*): 14 инструментов колонки + 8 инструментов умного дома.
+   - Серверный валидатор транскрипта (`ai::validation::validate_tool_call`) блокирует неподтверждённые удаления будильников, массовое выключение дома, отрицательные команды и управление опасными устройствами (замки, двери, ворота, гараж, шлагбаумы) без явного подтверждения.
+   - Отложенные действия (`ai_pending_actions`) запрещены для опасных устройств и нагревательных/кухонных приборов; просроченные действия при перезапуске не выполняются втихую, а переводятся в напоминания.
+   - 3-уровневая память (`ai_memory_facts`, `ai_memory_summaries`, `ai_memory_archive`) и отложенные действия изолированы по `memory_scope` выбранной персоны (`ai_personas`).
 3. **Защита секретных данных**:
    - Пароли Wi-Fi (PSK), ключи AI API (OpenAI / GigaChat), `local_key` и секреты Tuya IoT Cloud, приватные ключи VLESS и токены сессий запрещено логировать или возвращать в открытом виде через API/UI.
-   - В API отдаётся только маскированный статус (`key_configured: true`, `has_token: true`).
+   - Ошибки HTTP/сети от провайдеров ИИ проходят обязательную санитизацию (`sanitize_secret_text`) до записи в журнал, формирования `AppError` и потоковых событий `AiStreamEvent::Error`.
+   - В API отдаётся только маскированный статус (`api_key_masked`, `api_keys_masked`, `auth_key_masked`, `auth_keys_masked`, `key_configured: true`, `has_token: true`).
 
 ### 2.3. Сетевой стек, Setup AP и Умный дом
 1. **Первичная настройка (`Kamish-Setup`)**:

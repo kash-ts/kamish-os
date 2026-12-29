@@ -1,4 +1,6 @@
 import type {
+  AiAskRequest,
+  AiPersona,
   AiProviderStatus,
   AiResponse,
   Alarm,
@@ -7,7 +9,10 @@ import type {
   DashboardLayout,
   DiscoveredTuyaDevice,
   FullStatus,
+  MemoryFact,
+  MemorySnapshot,
   MusicStatus,
+  PendingAction,
   RadioStation,
   Reminder,
   SmartDevice,
@@ -17,6 +22,9 @@ import type {
   SystemTimeInfo,
   Track,
   TuyaCloudStatus,
+  UpdateAiConfigRequest,
+  UpsertMemoryFactRequest,
+  UpsertPersonaRequest,
   WifiNetwork,
 } from './types';
 
@@ -169,20 +177,18 @@ export const api = {
     req<{ status: string }>(`/api/reminders/${id}`, { method: 'DELETE' }),
 
   // AI
-  aiConfig: (body: {
-    active_provider?: 'openai' | 'gigachat';
-    openai?: { base_url: string; api_key: string; model: string };
-    gigachat?: { auth_key: string; scope: string; model: string; insecure_tls: boolean };
-  }) =>
+  aiConfig: (body: UpdateAiConfigRequest) =>
     req<AiProviderStatus>('/api/ai/config', {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  aiAsk: (prompt: string, speak = false, session_id?: string) =>
-    req<AiResponse>('/api/ai/ask', {
+  aiAsk: (prompt: string, speak = false, session_id?: string, persona_id?: string) => {
+    const payload: AiAskRequest = { prompt, speak, session_id, persona_id };
+    return req<AiResponse>('/api/ai/ask', {
       method: 'POST',
-      body: JSON.stringify({ prompt, speak, session_id }),
-    }),
+      body: JSON.stringify(payload),
+    });
+  },
   aiAskStream: async (
     prompt: string,
     speak: boolean,
@@ -191,13 +197,15 @@ export const api = {
       onToolCall?: (tool: unknown) => void;
       onDone?: (resp: AiResponse) => void;
     },
-    session_id?: string
+    session_id?: string,
+    persona_id?: string
   ): Promise<void> => {
+    const payload: AiAskRequest = { prompt, speak, session_id, persona_id };
     const res = await fetch('/api/ai/ask/stream', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt, speak, session_id }),
+      body: JSON.stringify(payload),
     });
     if (!res.ok || !res.body) {
       const body = await res.json().catch(() => ({}));
@@ -232,12 +240,58 @@ export const api = {
       }
     }
   },
-  aiHistory: (session_id?: string) =>
-    req<{ messages: ChatMessage[] }>(
-      session_id
-        ? `/api/ai/history?session_id=${encodeURIComponent(session_id)}`
-        : '/api/ai/history'
+  getAiHistory: (sessionId?: string, memoryScope?: string) => {
+    const params = new URLSearchParams();
+    if (sessionId) params.set('session_id', sessionId);
+    if (memoryScope) params.set('memory_scope', memoryScope);
+    const qs = params.toString();
+    return req<{ messages: ChatMessage[] }>(qs ? `/api/ai/history?${qs}` : '/api/ai/history');
+  },
+  aiHistory: (session_id?: string, memory_scope?: string) =>
+    api.getAiHistory(session_id, memory_scope),
+
+  getAiMemory: (memoryScope?: string) =>
+    req<MemorySnapshot>(
+      memoryScope
+        ? `/api/ai/memory?memory_scope=${encodeURIComponent(memoryScope)}`
+        : '/api/ai/memory'
     ),
+  upsertAiMemoryFact: (body: UpsertMemoryFactRequest) =>
+    req<MemoryFact>('/api/ai/memory/facts', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteAiMemoryFact: (id: string) =>
+    req<{ deleted: string }>(`/api/ai/memory/facts/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  getAiPending: (memoryScope?: string) =>
+    req<{ actions: PendingAction[] }>(
+      memoryScope
+        ? `/api/ai/pending?memory_scope=${encodeURIComponent(memoryScope)}`
+        : '/api/ai/pending'
+    ),
+  cancelAiPending: (id: string) =>
+    req<{ cancelled: string }>(`/api/ai/pending/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  getAiPersonas: () =>
+    req<{ personas: AiPersona[]; active_persona_id: string }>('/api/ai/personas'),
+  upsertAiPersona: (body: UpsertPersonaRequest) =>
+    req<AiPersona>('/api/ai/personas', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteAiPersona: (id: string) =>
+    req<{ deleted: string }>(`/api/ai/personas/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  activateAiPersona: (id: string) =>
+    req<AiPersona>(`/api/ai/personas/${encodeURIComponent(id)}/activate`, {
+      method: 'POST',
+    }),
 
   // Network & Bluetooth
   wifiScan: () => req<{ networks: WifiNetwork[] }>('/api/network/scan'),
@@ -406,4 +460,72 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ on }),
     }),
+  shProviderStatus: () =>
+    req<{
+      plugin_installed: boolean;
+      plugin_enabled: boolean;
+      providers: Array<{ id: string; name: string; version: string; enabled: boolean; trust_status: string; trust_label: string }>;
+    }>('/api/smarthome/status'),
+  pluginsList: () =>
+    req<{ plugins: Array<any> }>('/api/plugins'),
+  pluginsCatalog: () =>
+    req<{ items: Array<any> }>('/api/plugins/catalog'),
+  pluginInstall: (body: { id?: string; repo_url?: string; allow_untrusted?: boolean }) =>
+    req<{ ok: boolean; requires_confirmation: boolean; trust_status: string; trust_label: string; reason: string; plugin?: any }>(
+      '/api/plugins/install',
+      { method: 'POST', body: JSON.stringify(body) },
+    ),
+  pluginImportFile: async (file: File, allowUntrusted = false) => {
+    const params = new URLSearchParams({
+      filename: file.name,
+      allow_untrusted: String(allowUntrusted),
+    });
+    const res = await fetch(`/api/plugins/import?${params.toString()}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: await file.arrayBuffer(),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    return data as { ok: boolean; requires_confirmation: boolean; trust_status: string; trust_label: string; reason: string; plugin?: any };
+  },
+  pluginEnable: (id: string) =>
+    req<{ ok: boolean }>(`/api/plugins/${encodeURIComponent(id)}/enable`, { method: 'POST' }),
+  pluginDisable: (id: string) =>
+    req<{ ok: boolean }>(`/api/plugins/${encodeURIComponent(id)}/disable`, { method: 'POST' }),
+  pluginRemove: (id: string) =>
+    req<{ ok: boolean }>(`/api/plugins/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  pluginSaveSettings: (id: string, settings: Record<string, any>) =>
+    req<{ ok: boolean; settings: Record<string, any> }>(
+      `/api/plugins/${encodeURIComponent(id)}/settings`,
+      { method: 'PUT', body: JSON.stringify(settings) },
+    ),
+  pluginCall: <T = any>(id: string, method: string, params: Record<string, any> = {}) =>
+    req<T>(`/api/plugins/${encodeURIComponent(id)}/call`, {
+      method: 'POST',
+      body: JSON.stringify({ method, params }),
+    }),
+  systemUpdateCheck: () =>
+    req<{
+      current_version: string;
+      latest_version: string | null;
+      update_available: boolean;
+      release_url: string | null;
+      asset_name: string | null;
+      notes: string;
+      rollback_available: boolean;
+    }>('/api/system/update/check'),
+  systemUpdateApply: () =>
+    req<{ ok: boolean; installed_version: string; message: string; restart_scheduled: boolean }>(
+      '/api/system/update/apply',
+      { method: 'POST' },
+    ),
+  systemUpdateRollback: () =>
+    req<{ ok: boolean; installed_version: string; message: string; restart_scheduled: boolean }>(
+      '/api/system/update/rollback',
+      { method: 'POST' },
+    ),
 };

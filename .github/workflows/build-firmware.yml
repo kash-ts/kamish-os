@@ -77,11 +77,15 @@ jobs:
       - name: Verify release artifact
         run: |
           test -x target/aarch64-unknown-linux-gnu/release/kamishd
+          test -x target/aarch64-unknown-linux-gnu/release/kamish-plugin-tuya
+          test -x target/aarch64-unknown-linux-gnu/release/kamish-plugin-yandexhome
+          test -x target/aarch64-unknown-linux-gnu/release/kamish-plugin-sign
           file target/aarch64-unknown-linux-gnu/release/kamishd
 
       - name: Provisioning script syntax check
         run: |
           bash -n scripts/provision-board-runtime.sh
+          bash -n scripts/install.sh
           test -f deploy/systemd/kamishd.service
           test -f deploy/systemd/kamish-lavalink.service
 
@@ -92,12 +96,17 @@ jobs:
           VERSION="${GITHUB_REF_NAME:-dev}"
           BUNDLE_NAME="kamish-armbian-arm64-${VERSION}.tar.gz"
           STAGE_DIR="$(mktemp -d)"
-          mkdir -p "${STAGE_DIR}/kamish/bin" "${STAGE_DIR}/kamish/frontend" "${STAGE_DIR}/kamish/scripts"
+          mkdir -p "${STAGE_DIR}/kamish/bin" "${STAGE_DIR}/kamish/frontend" "${STAGE_DIR}/kamish/scripts" "${STAGE_DIR}/kamish/plugins"
           cp target/aarch64-unknown-linux-gnu/release/kamishd "${STAGE_DIR}/kamish/bin/kamishd"
+          cp target/aarch64-unknown-linux-gnu/release/kamish-plugin-sign "${STAGE_DIR}/kamish/bin/kamish-plugin-sign"
+          cp target/aarch64-unknown-linux-gnu/release/kamish-plugin-tuya "${STAGE_DIR}/kamish/plugins/kamish-plugin-tuya"
+          cp target/aarch64-unknown-linux-gnu/release/kamish-plugin-yandexhome "${STAGE_DIR}/kamish/plugins/kamish-plugin-yandexhome"
+          cp plugins/index.json "${STAGE_DIR}/kamish/plugins/index.json"
           cp -r frontend/dist "${STAGE_DIR}/kamish/frontend/dist"
           cp -r deploy "${STAGE_DIR}/kamish/deploy"
           cp scripts/provision-board-runtime.sh "${STAGE_DIR}/kamish/scripts/provision-board-runtime.sh"
-          chmod +x "${STAGE_DIR}/kamish/bin/kamishd" "${STAGE_DIR}/kamish/scripts/provision-board-runtime.sh"
+          cp scripts/install.sh "${STAGE_DIR}/kamish/scripts/install.sh"
+          chmod +x "${STAGE_DIR}/kamish/bin/kamishd" "${STAGE_DIR}/kamish/bin/kamish-plugin-sign" "${STAGE_DIR}/kamish/plugins/kamish-plugin-tuya" "${STAGE_DIR}/kamish/plugins/kamish-plugin-yandexhome" "${STAGE_DIR}/kamish/scripts/provision-board-runtime.sh" "${STAGE_DIR}/kamish/scripts/install.sh"
           tar -C "${STAGE_DIR}" -czf "${BUNDLE_NAME}" kamish
           sha256sum "${BUNDLE_NAME}" > "${BUNDLE_NAME}.sha256"
           rm -rf "${STAGE_DIR}"

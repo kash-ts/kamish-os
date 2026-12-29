@@ -8,6 +8,7 @@ pub mod events;
 pub mod lat;
 pub mod music;
 pub mod network;
+pub mod plugins;
 pub mod scheduler;
 pub mod smarthome;
 pub mod speech;
@@ -20,6 +21,7 @@ use config::Config;
 use events::EventBus;
 use music::MusicManager;
 use network::NetworkManager;
+use plugins::PluginManager;
 use scheduler::SchedulerService;
 use smarthome::SmartHomeManager;
 use speech::SpeechManager;
@@ -42,6 +44,7 @@ pub struct AppState {
     pub network: Arc<NetworkManager>,
     pub led: Arc<LedController>,
     pub smarthome: Arc<SmartHomeManager>,
+    pub plugins: Arc<PluginManager>,
     pub login_limiter: Arc<auth::LoginRateLimiter>,
     pub started_at: Instant,
 }
@@ -84,6 +87,20 @@ pub async fn build_app(
         cancel.clone(),
     ));
     smarthome.start().await;
+    let plugins = Arc::new(PluginManager::new(
+        pool.clone(),
+        events.clone(),
+        config.state_dir.clone(),
+    ));
+
+    let tool_deps = ai::tools::ToolDeps {
+        db: pool.clone(),
+        events: events.clone(),
+        scheduler: scheduler.clone(),
+        smarthome: Arc::downgrade(&smarthome),
+        audio: Arc::downgrade(&audio),
+        music: Arc::downgrade(&music),
+    };
 
     let state = AppState {
         config: config.clone(),
@@ -97,6 +114,7 @@ pub async fn build_app(
         network,
         led: led.clone(),
         smarthome,
+        plugins,
         login_limiter: Arc::new(auth::LoginRateLimiter::default()),
         started_at: Instant::now(),
     };
@@ -106,7 +124,10 @@ pub async fn build_app(
     led.set_pattern(LedPattern::Ready).await;
     spawn_thermal_monitor(events.clone(), led, cancel.clone());
     spawn_power_button_monitor(events, cancel.clone());
-    scheduler.spawn_worker(cancel);
+    scheduler.spawn_worker(cancel.clone());
+    state
+        .ai
+        .spawn_workers(Arc::downgrade(&state.ai), tool_deps, cancel);
 
     if !cfg!(test) {
         let bt_net = state.network.clone();

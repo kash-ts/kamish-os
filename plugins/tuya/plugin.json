@@ -1,0 +1,42 @@
+{
+  "id": "tuya",
+  "name": "Tuya Умный дом",
+  "version": "0.3.0",
+  "description": "Локальное (v3.3/3.4/3.5) и облачное управление устройствами и шлюзами Tuya / Smart Life.",
+  "category": "smarthome",
+  "kind": "rust",
+  "api": 1,
+  "arch": "aarch64",
+  "entry": "kamish-plugin-tuya",
+  "icon": "home",
+  "permissions": ["network"],
+  "provides": ["smarthome"],
+  "repo": "https://github.com/kash-ts/kamish-os",
+  "settings": [
+    {
+      "key": "gateway_ip",
+      "label": "IP шлюза / устройства",
+      "type": "text",
+      "hint": "Например, 192.168.1.50 (оставьте пустым для автопоиска UDP)"
+    },
+    {
+      "key": "protocol_version",
+      "label": "Версия протокола",
+      "type": "text",
+      "hint": "3.3, 3.4 или 3.5",
+      "default": "3.4"
+    },
+    {
+      "key": "cloud_client_id",
+      "label": "Tuya Cloud Client ID",
+      "type": "text",
+      "hint": "Опционально — для синхронизации субустройств и DP-схем"
+    },
+    {
+      "key": "cloud_client_secret",
+      "label": "Tuya Cloud Secret",
+      "type": "password",
+      "hint": "Хранится в замаскированном виде, не отдаётся в UI"
+    }
+  ]
+}

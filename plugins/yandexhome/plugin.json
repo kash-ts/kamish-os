@@ -1,0 +1,24 @@
+{
+  "id": "yandexhome",
+  "name": "Яндекс Умный дом",
+  "version": "0.3.0",
+  "description": "Управление устройствами, яркостью, цветом и сценариями Яндекс Умного дома через IoT API.",
+  "category": "smarthome",
+  "kind": "rust",
+  "api": 1,
+  "arch": "aarch64",
+  "entry": "kamish-plugin-yandexhome",
+  "icon": "home",
+  "permissions": ["network"],
+  "provides": ["smarthome"],
+  "repo": "https://github.com/kash-ts/kamish-os",
+  "settings": [
+    {
+      "key": "oauth_token",
+      "label": "OAuth-токен Яндекс",
+      "type": "password",
+      "required": true,
+      "hint": "Токен с доступом iot:view и iot:control (api.iot.yandex.net)"
+    }
+  ]
+}

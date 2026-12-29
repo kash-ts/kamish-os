@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Power, Trash2, X } from 'lucide-react';
+import { ChevronDown, Power, X } from 'lucide-react';
 import type { DpSchemaEntry, SmartDevice, SmartRoom } from '../types';
 import { COLOR_PRESETS, DeviceIcon } from './SmartDeviceCard';
 
@@ -160,7 +160,7 @@ export const SmartDeviceModal: React.FC<SmartDeviceModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden"
+        className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -168,7 +168,7 @@ export const SmartDeviceModal: React.FC<SmartDeviceModalProps> = ({
           <div className="flex items-center gap-3 min-w-0">
             <div
               className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${
-                isOn ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                isOn ? 'bg-slate-100 text-slate-800' : 'bg-slate-100 text-slate-600'
               }`}
             >
               <DeviceIcon category={d.category} className="w-4 h-4" />
@@ -237,7 +237,6 @@ export const SmartDeviceModal: React.FC<SmartDeviceModalProps> = ({
                         : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
                     }`}
                   >
-                    <Power className="w-3.5 h-3.5" />
                     {isOn ? 'Включено' : 'Выключено'}
                   </button>
                 </div>
@@ -478,7 +477,6 @@ export const SmartDeviceModal: React.FC<SmartDeviceModalProps> = ({
                   onClick={() => setShowTech((v) => !v)}
                   className="text-[11px] text-slate-500 hover:text-slate-800 inline-flex items-center gap-1 cursor-pointer"
                 >
-                  {showTech ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                   Техническая информация
                 </button>
                 {showTech && (
@@ -500,7 +498,6 @@ export const SmartDeviceModal: React.FC<SmartDeviceModalProps> = ({
                   }}
                   className="px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 rounded-lg inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
                   Удалить
                 </button>
                 <button
@@ -508,7 +505,6 @@ export const SmartDeviceModal: React.FC<SmartDeviceModalProps> = ({
                   disabled={saving}
                   className="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  <Check className="w-3.5 h-3.5" />
                   Сохранить
                 </button>
               </div>

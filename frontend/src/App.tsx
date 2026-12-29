@@ -7,6 +7,8 @@ import { AlarmsPage } from './pages/AlarmsPage';
 import { MusicPage } from './pages/MusicPage';
 import { NetworkVpnPage } from './pages/NetworkVpnPage';
 import { OverviewPage } from './pages/OverviewPage';
+import { PluginDetailPage, type PluginSummary } from './pages/PluginDetailPage';
+import { PluginsPage } from './pages/PluginsPage';
 import { SetupWizardPage } from './pages/SetupWizardPage';
 import { SmartHomePage } from './pages/SmartHomePage';
 import { SystemLogsPage } from './pages/SystemLogsPage';
@@ -27,6 +29,7 @@ const VALID_TABS: readonly NavTab[] = [
   'ai_chat',
   'ai_config',
   'network',
+  'plugins',
   'system',
   'logs',
 ];
@@ -42,7 +45,7 @@ function getInitialTab(): NavTab {
     if (saved === 'music') {
       return 'music_player';
     }
-    if (saved && (VALID_TABS as readonly string[]).includes(saved)) {
+    if (saved && (saved.startsWith('plugin:') || (VALID_TABS as readonly string[]).includes(saved))) {
       return saved as NavTab;
     }
   } catch {
@@ -59,7 +62,17 @@ export const App: React.FC = () => {
   const [status, setStatus] = useState<FullStatus | null>(null);
   const [alarms, setAlarms] = useState<Alarm[]>([]);
   const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [installedPlugins, setInstalledPlugins] = useState<PluginSummary[]>([]);
   const [connectionLost, setConnectionLost] = useState(false);
+
+  const refreshPlugins = useCallback(async () => {
+    try {
+      const res = await api.pluginsList();
+      setInstalledPlugins(res.plugins as PluginSummary[]);
+    } catch {
+      // ignore plugin list errors during transient reconnects
+    }
+  }, []);
 
   const checkAuth = useCallback(async () => {
     setChecking(true);
@@ -96,6 +109,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!user) return;
     refresh();
+    refreshPlugins();
     const timer = setInterval(refresh, 10000);
 
     let ws: WebSocket | null = null;
@@ -233,6 +247,7 @@ export const App: React.FC = () => {
           tab={tab}
           onTab={handleTabChange}
           status={status}
+          installedPlugins={installedPlugins}
           onLogout={() => api.logout().finally(() => setUser(null))}
         >
           {tab === 'overview' && (
@@ -259,6 +274,20 @@ export const App: React.FC = () => {
           {tab === 'ai_chat' && <AiPage section="chat" status={status} onRefresh={refresh} />}
           {tab === 'ai_config' && <AiPage section="config" status={status} onRefresh={refresh} />}
           {tab === 'network' && <NetworkVpnPage status={status} onRefresh={refresh} />}
+          {tab === 'plugins' && (
+            <PluginsPage
+              onOpenPlugin={(id) => handleTabChange(`plugin:${id}` as NavTab)}
+              onPluginsChanged={refreshPlugins}
+            />
+          )}
+          {tab.startsWith('plugin:') && (
+            <PluginDetailPage
+              pluginId={tab.slice('plugin:'.length)}
+              plugin={installedPlugins.find((p) => p.id === tab.slice('plugin:'.length)) ?? null}
+              onBack={() => handleTabChange('plugins')}
+              onChanged={refreshPlugins}
+            />
+          )}
           {tab === 'system' && <SystemSettingsPage status={status} />}
           {tab === 'logs' && <SystemLogsPage />}
         </Layout>

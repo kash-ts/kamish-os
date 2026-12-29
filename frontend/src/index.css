@@ -1,3 +1,23 @@
 @import "tailwindcss";
 @import "./styles/global.css";
 @import "./styles/app.css";
+
+/* Нейтральная серая шкала и более мягкие радиусы: карточки как в приложениях умного дома */
+@theme {
+  --color-slate-50: #f7f7f8;
+  --color-slate-100: #efeff2;
+  --color-slate-200: #e3e3e8;
+  --color-slate-300: #cfcfd6;
+  --color-slate-400: #9d9da8;
+  --color-slate-500: #74747f;
+  --color-slate-600: #55555f;
+  --color-slate-700: #3c3c45;
+  --color-slate-800: #26262d;
+  --color-slate-900: #17171c;
+  --color-slate-950: #0c0c10;
+
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;
+  --radius-2xl: 1.5rem;
+  --shadow-sm: 0 1px 2px rgb(23 23 28 / 0.04), 0 4px 14px rgb(23 23 28 / 0.04);
+}

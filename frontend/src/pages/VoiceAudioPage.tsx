@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
+
 import { api } from '../api';
 import type { FullStatus } from '../types';
 
@@ -61,7 +61,6 @@ export const VoiceAudioPage: React.FC<{
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
             }`}
           >
-            {audio?.muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
             <span>{audio?.muted ? 'Звук выключен' : 'Выключить звук'}</span>
           </button>
         </div>
@@ -134,7 +133,7 @@ export const VoiceAudioPage: React.FC<{
                 onClick={() => api.stopCapture().then(onRefresh)}
                 className="px-3 py-2 text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200 rounded-lg shadow-xs flex items-center gap-2 cursor-pointer"
               >
-                <MicOff className="w-4 h-4" /> Остановить прослушивание
+Остановить прослушивание
               </button>
             ) : (
               <button
@@ -142,7 +141,7 @@ export const VoiceAudioPage: React.FC<{
                 onClick={() => api.startCapture().then(onRefresh)}
                 className="px-3 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg shadow-xs hover:bg-slate-800 flex items-center gap-2 cursor-pointer"
               >
-                <Mic className="w-4 h-4" /> Слушать микрофон
+Слушать микрофон
               </button>
             )}
           </div>
@@ -150,7 +149,7 @@ export const VoiceAudioPage: React.FC<{
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs bg-slate-50 border border-slate-200 rounded-lg p-4">
           <div>
-            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            <div className="text-[13px] font-medium text-slate-500">
               Последняя фраза
             </div>
             <div className="font-medium text-slate-900 mt-1">
@@ -158,7 +157,7 @@ export const VoiceAudioPage: React.FC<{
             </div>
           </div>
           <div>
-            <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+            <div className="text-[13px] font-medium text-slate-500">
               Активационное слово
             </div>
             <div className="font-medium text-slate-900 mt-1">

@@ -151,7 +151,7 @@ export const SystemLogsPage: React.FC = () => {
           </div>
 
           {errMsg && <div className="text-xs text-rose-700 bg-rose-50 p-2.5 rounded-lg">{errMsg}</div>}
-          {savedMsg && <div className="text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-lg">{savedMsg}</div>}
+          {savedMsg && <div className="text-xs text-slate-800 bg-slate-100 p-2.5 rounded-lg">{savedMsg}</div>}
 
           <form onSubmit={handleSaveLevel} className="space-y-4 max-w-md">
             <div className="space-y-1.5">

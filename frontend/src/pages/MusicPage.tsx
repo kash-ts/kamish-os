@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pause, Play, Radio, Search, SkipForward, Square } from 'lucide-react';
+import { Radio, Search, SkipForward, Square } from 'lucide-react';
 import { api } from '../api';
 import type { FullStatus, RadioStation, Track } from '../types';
 
@@ -145,7 +145,7 @@ export const MusicPage: React.FC<{
           {/* Player bar */}
           <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+              <div className="text-[13px] font-medium text-slate-500">
                 Lavalink v4: {music?.lavalink.connected ? `подключён (${music.lavalink.version || 'OK'})` : 'недоступен'} • Плеер: MPV (ALSA)
               </div>
               <div className="text-base font-semibold text-slate-900 mt-1">
@@ -162,7 +162,7 @@ export const MusicPage: React.FC<{
               onClick={() => api.musicPause().then(onRefresh).catch((e) => setError(e.message))}
               className="px-3 py-2 text-xs font-medium border border-slate-200 rounded-lg hover:bg-slate-100 flex items-center gap-1.5 cursor-pointer"
             >
-              <Pause className="w-4 h-4" /> Пауза
+Пауза
             </button>
           ) : (
             <button
@@ -170,7 +170,7 @@ export const MusicPage: React.FC<{
               onClick={() => api.musicResume().then(onRefresh).catch((e) => setError(e.message))}
               className="px-3 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800 flex items-center gap-1.5 cursor-pointer"
             >
-              <Play className="w-4 h-4" /> Играть
+Играть
             </button>
           )}
           <button
@@ -219,7 +219,6 @@ export const MusicPage: React.FC<{
             disabled={searching}
             className="px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-lg flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            <Search className="w-4 h-4" />
             <span>{searching ? 'Поиск...' : 'Найти'}</span>
           </button>
         </form>
@@ -253,7 +252,7 @@ export const MusicPage: React.FC<{
       <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
         <div className="flex items-center justify-between">
           <div className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-            <Radio className="w-4 h-4" /> Интернет-радио
+Интернет-радио
           </div>
           <span className="text-xs text-slate-500">{radio.length} станций</span>
         </div>
@@ -321,7 +320,7 @@ export const MusicPage: React.FC<{
                   <span
                     className={`px-2 py-0.5 text-[11px] font-medium rounded border shrink-0 ${
                       p.ready
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        ? 'bg-slate-100 text-slate-800 border-slate-200'
                         : 'bg-slate-50 text-slate-500 border-slate-200'
                     }`}
                   >
@@ -339,7 +338,7 @@ export const MusicPage: React.FC<{
               <span
                 className={`px-2 py-0.5 text-[11px] font-medium rounded border shrink-0 ${
                   yandexConfigured
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    ? 'bg-slate-100 text-slate-800 border-slate-200'
                     : 'bg-slate-50 text-slate-500 border-slate-200'
                 }`}
               >
@@ -414,7 +413,7 @@ export const MusicPage: React.FC<{
               <span
                 className={`px-2 py-0.5 text-[11px] font-medium rounded border shrink-0 ${
                   vkConfigured
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    ? 'bg-slate-100 text-slate-800 border-slate-200'
                     : 'bg-slate-50 text-slate-500 border-slate-200'
                 }`}
               >
@@ -492,7 +491,7 @@ export const MusicPage: React.FC<{
           </div>
 
           {cfgNotice && (
-            <div className="text-xs text-emerald-700 bg-emerald-50 p-3 rounded-lg border border-emerald-200">
+            <div className="text-xs text-slate-800 bg-slate-100 p-3 rounded-lg border border-slate-200">
               {cfgNotice}
             </div>
           )}

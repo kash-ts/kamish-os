@@ -1,15 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Activity,
-  Blinds,
-  Lightbulb,
-  Plug,
-  Power,
-  Settings2,
-  Sliders,
-  Thermometer,
-  Wind,
-} from 'lucide-react';
+import { Activity, Blinds, Lightbulb, Plug, Power, Settings2, Sliders, Thermometer, Wind } from 'lucide-react';
 import type { DpSchemaEntry, SmartDevice } from '../types';
 
 export const COLOR_PRESETS = [
@@ -123,26 +113,24 @@ export const SmartDeviceCard: React.FC<SmartDeviceCardProps> = ({
         : 'Выключено';
 
   const cardTone = !d.online
-    ? 'border-slate-200 bg-slate-50/60 opacity-80'
+    ? 'border-transparent bg-white/50 opacity-70'
     : isOn
-      ? isLight
-        ? 'border-amber-200 bg-amber-50/35'
-        : 'border-emerald-200 bg-emerald-50/35'
-      : 'border-slate-200 bg-white hover:border-slate-300';
+      ? 'border-transparent bg-white shadow-sm'
+      : 'border-transparent bg-white/55 hover:bg-white/80';
 
   const iconTone = !d.online
     ? 'bg-slate-100 text-slate-400'
     : isOn
       ? isLight
-        ? 'bg-amber-100 text-amber-700 hover:bg-amber-200'
-        : 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200'
-      : 'bg-slate-100 text-slate-500 hover:bg-slate-200';
+        ? 'bg-amber-300 text-slate-900 hover:bg-amber-400'
+        : 'bg-slate-900 text-white hover:bg-slate-700'
+      : 'bg-slate-200/70 text-slate-500 hover:bg-slate-200';
 
   const brightnessPct = d.state.brightness_pct ?? 50;
 
   return (
     <div
-      className={`rounded-2xl border p-3.5 transition-colors space-y-3 ${cardTone}`}
+      className={`rounded-2xl border p-4 transition-colors space-y-3 ${cardTone}`}
     >
       <div className="flex items-center gap-3">
         {/* Mushroom 1-tap circular icon toggle */}
@@ -151,7 +139,7 @@ export const SmartDeviceCard: React.FC<SmartDeviceCardProps> = ({
           disabled={!d.capabilities.power}
           onClick={() => d.capabilities.power && onTogglePower(d, !isOn)}
           title={d.capabilities.power ? (isOn ? 'Выключить' : 'Включить') : d.type_label}
-          className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+          className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 transition-colors ${
             d.capabilities.power ? 'cursor-pointer' : 'cursor-default'
           } ${iconTone}`}
         >
@@ -187,19 +175,15 @@ export const SmartDeviceCard: React.FC<SmartDeviceCardProps> = ({
           className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100/80 cursor-pointer shrink-0"
           title="Управление и настройки"
         >
-          {d.configured ? (
-            <Sliders className="w-4 h-4" />
-          ) : (
-            <Settings2 className="w-4 h-4 text-amber-600" />
-          )}
+          {d.configured ? <Sliders className="w-4 h-4" /> : <Settings2 className="w-4 h-4 text-amber-600" />}
         </button>
       </div>
 
       {/* Mushroom-style pill brightness slider */}
       {d.capabilities.brightness && (
-        <div className="relative h-7 rounded-xl bg-slate-100 overflow-hidden flex items-center">
+        <div className="relative h-9 rounded-full bg-slate-200/70 overflow-hidden flex items-center">
           <div
-            className="absolute inset-y-0 left-0 bg-amber-300/70 transition-all pointer-events-none"
+            className="absolute inset-y-0 left-0 bg-amber-300 transition-all pointer-events-none"
             style={{ width: `${isOn ? brightnessPct : 0}%` }}
           />
           <input

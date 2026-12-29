@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, Eye, EyeOff, LogOut } from 'lucide-react';
+
 import { api } from '../api';
 import type { AudioRoute, AuthUser, FullStatus, WifiNetwork } from '../types';
 
@@ -247,7 +247,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
       <header className="bg-white border-b border-slate-200/80 py-4 px-6">
         <div className="max-w-3xl mx-auto flex items-center justify-between">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="text-[13px] font-medium text-slate-400">
               Kamish OS
             </div>
             <h1 className="text-base font-semibold">
@@ -259,7 +259,6 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
             onClick={onLogout}
             className="flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-rose-700 transition-colors cursor-pointer"
           >
-            <LogOut className="w-3.5 h-3.5" />
             <span>Выход</span>
           </button>
         </div>
@@ -268,7 +267,6 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 py-8">
         {errorMessage && (
           <div className="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{errorMessage}</span>
           </div>
         )}
@@ -345,11 +343,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                           aria-label={showNewPassword ? 'Скрыть пароль' : 'Показать пароль'}
                         >
-                          {showNewPassword ? (
-                            <EyeOff className="w-3.5 h-3.5" />
-                          ) : (
-                            <Eye className="w-3.5 h-3.5" />
-                          )}
+                          {showNewPassword ? 'Скрыть' : 'Показать'}
                         </button>
                       </div>
                     </div>
@@ -374,11 +368,7 @@ export const SetupWizardPage: React.FC<SetupWizardPageProps> = ({
                           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                           aria-label={showConfirmPassword ? 'Скрыть пароль' : 'Показать пароль'}
                         >
-                          {showConfirmPassword ? (
-                            <EyeOff className="w-3.5 h-3.5" />
-                          ) : (
-                            <Eye className="w-3.5 h-3.5" />
-                          )}
+                          {showConfirmPassword ? 'Скрыть' : 'Показать'}
                         </button>
                       </div>
                     </div>

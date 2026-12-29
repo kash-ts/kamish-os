@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Bluetooth, RefreshCw, Wifi } from 'lucide-react';
+import { Bluetooth, RefreshCw } from 'lucide-react';
 import { api } from '../api';
 import type { FullStatus, WifiNetwork } from '../types';
 
@@ -52,7 +52,7 @@ export const NetworkVpnPage: React.FC<{
         </div>
       )}
       {msg && (
-        <div className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
+        <div className="text-xs text-slate-800 bg-slate-100 border border-slate-200 p-3 rounded-xl">
           {msg}
         </div>
       )}
@@ -62,7 +62,7 @@ export const NetworkVpnPage: React.FC<{
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-sm flex items-center gap-2">
-                <Wifi className="w-4 h-4" /> Wi-Fi (NetworkManager)
+Wi-Fi (NetworkManager)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 {net?.ap_active
@@ -136,7 +136,7 @@ export const NetworkVpnPage: React.FC<{
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm flex items-center gap-2">
-                <Bluetooth className="w-4 h-4" /> Bluetooth (BlueZ)
+Bluetooth (BlueZ)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Адаптер: {bt?.available ? (bt.powered ? 'включён' : 'выключен') : 'не найден'}

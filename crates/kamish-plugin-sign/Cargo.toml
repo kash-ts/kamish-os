@@ -1,0 +1,16 @@
+[package]
+name = "kamish-plugin-sign"
+version = "0.3.0"
+edition = "2021"
+description = "Ed25519 key generator and plugin signing CLI for Kamish OS"
+
+[[bin]]
+name = "kamish-plugin-sign"
+path = "src/main.rs"
+
+[dependencies]
+ed25519-dalek = { version = "2", features = ["rand_core"] }
+hex = "0.4"
+rand = "0.8"
+serde_json = "1.0"
+sha2 = "0.10"

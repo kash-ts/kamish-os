@@ -1,0 +1,33 @@
+{
+  "api": 1,
+  "plugins": [
+    {
+      "id": "tuya",
+      "name": "Tuya Умный дом",
+      "version": "0.3.0",
+      "description": "Локальное (v3.3/3.4/3.5) и облачное управление устройствами и шлюзами Tuya / Smart Life.",
+      "category": "smarthome",
+      "kind": "rust",
+      "icon": "home",
+      "provides": ["smarthome"],
+      "repo": "https://github.com/kash-ts/kamish-os",
+      "branch": "0.3",
+      "path": "plugins/tuya",
+      "official": true
+    },
+    {
+      "id": "yandexhome",
+      "name": "Яндекс Умный дом",
+      "version": "0.3.0",
+      "description": "Управление устройствами, яркостью, цветом и сценариями Яндекс Умного дома через IoT API.",
+      "category": "smarthome",
+      "kind": "rust",
+      "icon": "home",
+      "provides": ["smarthome"],
+      "repo": "https://github.com/kash-ts/kamish-os",
+      "branch": "0.3",
+      "path": "plugins/yandexhome",
+      "official": true
+    }
+  ]
+}

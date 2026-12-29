@@ -1,5 +1,10 @@
 [workspace]
-members = ["crates/kamishd"]
+members = [
+    "crates/kamishd",
+    "crates/kamish-plugin-sign",
+    "plugins/tuya",
+    "plugins/yandexhome",
+]
 resolver = "2"
 
 [profile.dev]

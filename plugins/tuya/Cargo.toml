@@ -1,0 +1,23 @@
+[package]
+name = "kamish-plugin-tuya"
+version = "0.3.0"
+edition = "2021"
+description = "Standalone Tuya Local/Cloud smart home plugin for Kamish OS"
+
+[[bin]]
+name = "kamish-plugin-tuya"
+path = "src/main.rs"
+
+[dependencies]
+aes-gcm = "0.10"
+base64 = "0.22"
+hex = "0.4"
+hmac = "0.12"
+md-5 = "0.10"
+rand = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+tokio = { version = "1.41", features = ["rt-multi-thread", "macros", "io-util", "io-std", "net", "time"] }
+uuid = { version = "1.11", features = ["v4"] }

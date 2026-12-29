@@ -1,3 +1,7 @@
+pub mod wake;
+
+pub use wake::extract_wake_command;
+
 use crate::audio::{play_wav_bytes, play_wav_bytes_cancellable_lead_in, AudioManager};
 use crate::config::Config;
 use crate::error::{AppError, AppResult};
@@ -15,18 +19,6 @@ use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
-const WAKE_WORDS: &[(&str, &str)] = &[
-    ("камыш", "камыш"),
-    ("камыж", "камыш"),
-    ("комыш", "камыш"),
-    ("камуш", "камыш"),
-    ("комош", "камыш"),
-    ("тамыш", "камыш"),
-    ("тамыж", "камыш"),
-];
-
-/// Short greeting/attention words allowed directly before the wake word.
-const WAKE_LEAD_IN_WORDS: &[&str] = &["эй", "хей", "окей", "ок", "слушай", "привет", "ну", "алло"];
 pub const SILERO_VOICES: &[(&str, &str)] = &[
     ("xenia", "Ксения (живой женский)"),
     ("baya", "Бая (мягкий женский)"),
@@ -910,7 +902,9 @@ impl SpeechManager {
                                         let Some(ev) = ev else { break };
                                         match ev {
                                             crate::ai::AiStreamEvent::ToolCall(tc) => {
-                                                if is_silent_direct_tool(&tc.tool) {
+                                                if !tc.success {
+                                                    tool_called = false;
+                                                } else if is_silent_direct_tool(&tc.tool) {
                                                     tool_called = true;
                                                 }
                                             }
@@ -939,6 +933,7 @@ impl SpeechManager {
                             drop(tts_tx);
                         };
 
+                        let mut speak_err_msg: Option<String> = None;
                         tokio::select! {
                             biased;
                             _ = resp_cancel.cancelled() => {
@@ -951,12 +946,29 @@ impl SpeechManager {
                                         info!("AI streamed reply ({}): {}", reply.source, reply.response);
                                     }
                                     Err(e) => {
-                                        warn!("AI stream ask failed: {e}");
+                                        let safe_err = crate::ai::sanitize_secret_text(&e.to_string(), &[]);
+                                        warn!("AI stream ask failed: {safe_err}");
+                                        if !resp_cancel.is_cancelled()
+                                            && state_cloned.speech.is_response_current(gen)
+                                            && state_cloned.speech.is_tts_ready()
+                                        {
+                                            speak_err_msg = Some(voice_friendly_error(&e, &safe_err));
+                                        }
                                     }
                                 }
                             }
                         }
                         let _ = tts_handle.await;
+                        if let Some(voice_msg) = speak_err_msg {
+                            if !resp_cancel.is_cancelled()
+                                && state_cloned.speech.is_response_current(gen)
+                            {
+                                if let Err(tts_err) = state_cloned.speech.speak(&voice_msg).await {
+                                    warn!("Error TTS speak failed: {tts_err}");
+                                }
+                                state_cloned.speech.request_arecord_restart();
+                            }
+                        }
                     } else {
                         info!("Echo TTS (AI disabled) for wake='{wake}' cmd='{cmd_owned}'");
                         if let Err(e) = state_cloned.speech.speak(&cmd_owned).await {
@@ -971,81 +983,24 @@ impl SpeechManager {
 }
 
 pub struct SentenceBuffer {
-    buf: String,
-    first_emitted: bool,
+    inner: crate::ai::chunking::SmartSentenceChunker,
 }
 
 impl SentenceBuffer {
     pub fn new() -> Self {
         Self {
-            buf: String::new(),
-            first_emitted: false,
+            inner: crate::ai::chunking::SmartSentenceChunker::new(),
         }
     }
 
     /// Append a text delta and drain any complete sentences ready for TTS.
-    /// For lower time-to-first-audio, the very first chunk may also split on a
-    /// clause boundary (`,` `;` `:` `—`) once at least 24 characters and 4 words
-    /// have accumulated.
     pub fn push(&mut self, delta: &str) -> Vec<String> {
-        self.buf.push_str(delta);
-        let mut out = Vec::new();
-        loop {
-            let mut split_at = None;
-            let mut iter = self.buf.char_indices().peekable();
-            while let Some((idx, ch)) = iter.next() {
-                if ch == '\n' {
-                    split_at = Some(idx + ch.len_utf8());
-                    break;
-                }
-                if matches!(ch, '.' | '!' | '?') {
-                    if let Some(&(_, next_ch)) = iter.peek() {
-                        if next_ch.is_whitespace() {
-                            let prefix = self.buf[..idx].trim();
-                            if prefix.chars().count() >= 20 {
-                                split_at = Some(idx + ch.len_utf8());
-                                break;
-                            }
-                        }
-                    }
-                }
-                if !self.first_emitted && matches!(ch, ',' | ';' | ':' | '—') {
-                    if let Some(&(_, next_ch)) = iter.peek() {
-                        if next_ch.is_whitespace() {
-                            let prefix = self.buf[..idx].trim();
-                            if prefix.chars().count() >= 24
-                                && prefix.split_whitespace().count() >= 4
-                            {
-                                split_at = Some(idx + ch.len_utf8());
-                                break;
-                            }
-                        }
-                    }
-                }
-            }
-            let Some(pos) = split_at else {
-                break;
-            };
-            let candidate = self.buf[..pos].trim().to_string();
-            self.buf.drain(..pos);
-            if !candidate.is_empty() {
-                self.first_emitted = true;
-                out.push(candidate);
-            }
-        }
-        out
+        self.inner.push(delta)
     }
 
     /// Drain any remaining buffered text at the end of the stream.
     pub fn flush(&mut self) -> Option<String> {
-        let rest = self.buf.trim().to_string();
-        self.buf.clear();
-        if rest.is_empty() {
-            None
-        } else {
-            self.first_emitted = true;
-            Some(rest)
-        }
+        self.inner.flush()
     }
 }
 
@@ -1191,71 +1146,19 @@ fn frame_rms(bytes: &[u8]) -> f32 {
     (sum / count as f64).sqrt() as f32
 }
 
-pub fn extract_wake_command(transcript: &str) -> Option<(&'static str, &str)> {
-    let trimmed = transcript.trim_start_matches(|c: char| !c.is_alphanumeric());
-    let low = trimmed.to_lowercase();
-
-    // Candidate start offsets (in `trimmed`): phrase start, or right after a single lead-in word.
-    let mut candidates = vec![0usize];
-    for &lead in WAKE_LEAD_IN_WORDS {
-        if let Some(rest) = low.strip_prefix(lead) {
-            if let Some(first_sep) = rest.chars().next() {
-                if !first_sep.is_alphanumeric() {
-                    let after_lead = rest.trim_start_matches(|c: char| !c.is_alphanumeric());
-                    let offset = low.len() - after_lead.len();
-                    if offset < trimmed.len() {
-                        candidates.push(offset);
-                    }
-                    break;
-                }
-            }
+fn voice_friendly_error(err: &AppError, safe_fallback: &str) -> String {
+    let raw = match err {
+        AppError::Unavailable(msg) | AppError::BadRequest(msg) | AppError::NotFound(msg) => {
+            msg.as_str()
         }
+        _ => safe_fallback,
+    };
+    let clean = crate::ai::sanitize_secret_text(raw, &[]);
+    if clean.trim().is_empty() {
+        "Облачный сервис временно недоступен.".to_string()
+    } else {
+        clean
     }
-
-    for start in candidates {
-        let slice_low = &low[start..];
-        for &(alias, canonical) in WAKE_WORDS {
-            if slice_low.starts_with(alias) {
-                let mut end = start + alias.len();
-                // Skip any trailing word suffix (e.g. "камыши" -> "камыш" with clean command).
-                while end < trimmed.len() {
-                    let ch = trimmed[end..].chars().next().unwrap();
-                    if ch.is_alphanumeric() {
-                        end += ch.len_utf8();
-                    } else {
-                        break;
-                    }
-                }
-                let mut after = trimmed[end..].trim_start_matches(|c: char| !c.is_alphanumeric());
-                // If the user repeated the wakeword in the same utterance
-                // (e.g. "Камыш, включи свет. Камыш, свет включи"),
-                // keep only the first command segment before the next standalone wakeword.
-                let after_low = after.to_lowercase();
-                let mut cut_at: Option<usize> = None;
-                for &(next_alias, _) in WAKE_WORDS {
-                    for (next_pos, _) in after_low.match_indices(next_alias) {
-                        if next_pos == 0 {
-                            continue;
-                        }
-                        let prev_ok = after_low[..next_pos]
-                            .chars()
-                            .next_back()
-                            .is_some_and(|c| !c.is_alphanumeric());
-                        if prev_ok {
-                            cut_at = Some(cut_at.map_or(next_pos, |cur| cur.min(next_pos)));
-                            break;
-                        }
-                    }
-                }
-                if let Some(cut) = cut_at {
-                    after = &after[..cut];
-                }
-                let after = after.trim_end_matches(['.', '!', '?', ',', ';', ':', ' ']);
-                return Some((canonical, after.trim()));
-            }
-        }
-    }
-    None
 }
 
 fn is_silent_direct_tool(tool: &str) -> bool {

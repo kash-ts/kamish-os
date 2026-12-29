@@ -1,15 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  GripVertical,
-  Plus,
-  RotateCcw,
-  Settings,
-  SlidersHorizontal,
-  X,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Settings, X } from 'lucide-react';
 import { api } from '../api';
 import type { NavTab } from '../components/Layout';
 import {
@@ -295,7 +285,6 @@ export const OverviewPage: React.FC<{
               onClick={startEditing}
               className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-700 flex items-center gap-1.5 cursor-pointer"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Настроить</span>
             </button>
           ) : (
@@ -305,7 +294,6 @@ export const OverviewPage: React.FC<{
                 onClick={() => setShowCatalog((v) => !v)}
                 className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-800 flex items-center gap-1.5 cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
                 <span>Добавить виджет</span>
               </button>
 
@@ -331,7 +319,6 @@ export const OverviewPage: React.FC<{
                 title="Сбросить к пресету Умный дом"
                 className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 flex items-center gap-1 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Сброс</span>
               </button>
 
@@ -350,7 +337,6 @@ export const OverviewPage: React.FC<{
                 disabled={saving}
                 className="px-3 py-1.5 text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
-                <Check className="w-3.5 h-3.5" />
                 <span>{saving ? 'Сохранение...' : 'Готово'}</span>
               </button>
             </>
@@ -379,7 +365,7 @@ export const OverviewPage: React.FC<{
           </div>
           {(['smarthome', 'speaker', 'other'] as WidgetCategory[]).map((cat) => (
             <div key={cat} className="space-y-2">
-              <div className="text-[11px] font-medium uppercase tracking-wider text-slate-500">
+              <div className="text-[13px] font-medium text-slate-500">
                 {WIDGET_CATEGORY_LABELS[cat]}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -460,14 +446,11 @@ export const OverviewPage: React.FC<{
                     setDraggedId(null);
                   }
                 }}
-                className={`${sizeToGridClasses(widget.size)} bg-white border rounded-xl p-4 shadow-xs flex flex-col gap-3 transition-opacity ${
-                  editing ? 'border-slate-300 border-dashed' : 'border-slate-200'
-                } ${isDragging ? 'opacity-50' : ''}`}
+                className={`${sizeToGridClasses(widget.size)} bg-white border rounded-2xl p-5 flex flex-col gap-3 transition-opacity ${editing ? 'border-slate-300 border-dashed' : 'border-transparent'} ${isDragging ? 'opacity-50' : ''}`}
               >
                 {editing && (
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <GripVertical className="w-4 h-4 text-slate-400 shrink-0 cursor-grab" />
                       <span className="text-[11px] font-medium text-slate-700 truncate">
                         {meta.title}
                       </span>

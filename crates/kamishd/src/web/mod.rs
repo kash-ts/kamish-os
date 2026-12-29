@@ -1,4 +1,7 @@
-use crate::ai::{AiStreamEvent, UpdateAiConfigRequest};
+mod ai_api;
+mod plugins_api;
+mod updater_api;
+
 use crate::audio::AudioRoute;
 use crate::auth::{
     auth_middleware, change_password, login, logout, AuthUser, LoginFailureOutcome,
@@ -10,7 +13,6 @@ use crate::smarthome::{
     cloud::TuyaCloudConfig, UpsertDeviceRequest, UpsertGatewayRequest, UpsertRoomRequest,
     UpsertSceneRequest,
 };
-use crate::speech::spawn_streaming_speaker;
 use crate::system::collect_hardware_status;
 use crate::AppState;
 use axum::{
@@ -20,17 +22,13 @@ use axum::{
     },
     http::{header, HeaderValue, StatusCode},
     middleware,
-    response::{
-        sse::{Event, KeepAlive, Sse},
-        IntoResponse, Response,
-    },
+    response::{IntoResponse, Response},
     routing::{delete, get, post},
     Json, Router,
 };
-use futures_util::{stream, SinkExt, StreamExt};
+use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::convert::Infallible;
 use tower_http::{
     services::{ServeDir, ServeFile},
     trace::TraceLayer,
@@ -85,11 +83,28 @@ pub fn create_router(state: AppState) -> Router {
         .route("/reminders", get(list_reminders).post(create_reminder))
         .route("/reminders/{id}", delete(delete_reminder))
         // AI
-        .route("/ai/status", get(ai_status))
-        .route("/ai/config", post(ai_set_config))
-        .route("/ai/history", get(ai_history))
-        .route("/ai/ask", post(ai_ask))
-        .route("/ai/ask/stream", post(ai_ask_stream))
+        .route("/ai/status", get(ai_api::ai_status))
+        .route("/ai/config", post(ai_api::ai_set_config))
+        .route("/ai/history", get(ai_api::ai_history))
+        .route("/ai/ask", post(ai_api::ai_ask))
+        .route("/ai/ask/stream", post(ai_api::ai_ask_stream))
+        .route("/ai/memory", get(ai_api::ai_memory))
+        .route("/ai/memory/facts", post(ai_api::ai_memory_upsert_fact))
+        .route(
+            "/ai/memory/facts/{id}",
+            delete(ai_api::ai_memory_delete_fact),
+        )
+        .route("/ai/pending", get(ai_api::ai_pending_list))
+        .route("/ai/pending/{id}", delete(ai_api::ai_pending_cancel))
+        .route(
+            "/ai/personas",
+            get(ai_api::ai_personas_list).post(ai_api::ai_personas_upsert),
+        )
+        .route("/ai/personas/{id}", delete(ai_api::ai_personas_delete))
+        .route(
+            "/ai/personas/{id}/activate",
+            post(ai_api::ai_personas_activate),
+        )
         // Network & Bluetooth
         .route("/network/status", get(network_status))
         .route("/network/scan", get(network_scan))
@@ -144,6 +159,30 @@ pub fn create_router(state: AppState) -> Router {
         .route("/smarthome/rooms/{id}", delete(smarthome_delete_room))
         .route("/smarthome/rooms/{room}/power", post(smarthome_room_power))
         .route("/smarthome/power-all", post(smarthome_power_all))
+        .route(
+            "/smarthome/status",
+            get(plugins_api::smarthome_provider_status),
+        )
+        // Plugins (signed Rust plugins & GitHub catalog without required releases)
+        .route("/plugins", get(plugins_api::list_plugins))
+        .route("/plugins/catalog", get(plugins_api::plugin_catalog))
+        .route("/plugins/install", post(plugins_api::install_plugin))
+        .route("/plugins/import", post(plugins_api::import_plugin))
+        .route("/plugins/{id}/enable", post(plugins_api::enable_plugin))
+        .route("/plugins/{id}/disable", post(plugins_api::disable_plugin))
+        .route("/plugins/{id}/call", post(plugins_api::call_plugin))
+        .route("/plugins/{id}", delete(plugins_api::remove_plugin))
+        .route(
+            "/plugins/{id}/settings",
+            post(plugins_api::save_plugin_settings).put(plugins_api::save_plugin_settings),
+        )
+        // System updates (GitHub Releases binary updater)
+        .route("/system/update/check", get(updater_api::update_check))
+        .route("/system/update/apply", post(updater_api::update_apply))
+        .route(
+            "/system/update/rollback",
+            post(updater_api::update_rollback),
+        )
         // System power, time & logs
         .route("/system/reboot", post(system_reboot))
         .route("/system/poweroff", post(system_poweroff))
@@ -684,108 +723,6 @@ async fn delete_reminder(
 ) -> AppResult<Json<Value>> {
     state.scheduler.delete_reminder(&id).await?;
     Ok(Json(json!({ "status": "ok" })))
-}
-
-async fn ai_status(State(state): State<AppState>) -> Json<Value> {
-    Json(json!(state.ai.get_status().await))
-}
-
-async fn ai_set_config(
-    State(state): State<AppState>,
-    Json(cfg): Json<UpdateAiConfigRequest>,
-) -> AppResult<Json<Value>> {
-    let st = state.ai.set_config(cfg).await?;
-    Ok(Json(json!(st)))
-}
-
-#[derive(Deserialize)]
-struct HistoryQuery {
-    session_id: Option<String>,
-}
-
-async fn ai_history(
-    State(state): State<AppState>,
-    Query(q): Query<HistoryQuery>,
-) -> AppResult<Json<Value>> {
-    let msgs = state.ai.history(&state, q.session_id.as_deref()).await?;
-    Ok(Json(json!({ "messages": msgs })))
-}
-
-#[derive(Deserialize)]
-struct AskReq {
-    prompt: String,
-    session_id: Option<String>,
-    #[serde(default)]
-    speak: bool,
-}
-
-async fn ai_ask(State(state): State<AppState>, Json(req): Json<AskReq>) -> AppResult<Json<Value>> {
-    let reply = state
-        .ai
-        .ask(&req.prompt, req.session_id.as_deref(), &state)
-        .await?;
-    if req.speak {
-        let speech = state.speech.clone();
-        let text = reply.response.clone();
-        tokio::spawn(async move {
-            let _ = speech.speak(&text).await;
-        });
-    }
-    Ok(Json(json!(reply)))
-}
-
-async fn ai_ask_stream(
-    State(state): State<AppState>,
-    Json(req): Json<AskReq>,
-) -> Sse<impl futures_util::Stream<Item = Result<Event, Infallible>>> {
-    let (ai_tx, ai_rx) = tokio::sync::mpsc::channel::<AiStreamEvent>(64);
-    let tts_tx = if req.speak {
-        let (tx, _handle) = spawn_streaming_speaker(state.speech.clone(), false);
-        Some(tx)
-    } else {
-        None
-    };
-
-    tokio::spawn(async move {
-        let tx_err = ai_tx.clone();
-        if let Err(e) = state
-            .ai
-            .ask_stream(&req.prompt, req.session_id.as_deref(), &state, ai_tx)
-            .await
-        {
-            let _ = tx_err
-                .send(AiStreamEvent::Error {
-                    message: e.to_string(),
-                })
-                .await;
-        }
-    });
-
-    let sse_stream = stream::unfold((ai_rx, tts_tx), |(mut rx, mut tts)| async move {
-        let ev = rx.recv().await?;
-        let event_name = match &ev {
-            AiStreamEvent::Chunk { delta } => {
-                if let Some(ref tx) = tts {
-                    let _ = tx.send(delta.clone()).await;
-                }
-                "chunk"
-            }
-            AiStreamEvent::ToolCall(_) => "tool_call",
-            AiStreamEvent::Done(_) => {
-                tts.take();
-                "done"
-            }
-            AiStreamEvent::Error { .. } => {
-                tts.take();
-                "error"
-            }
-        };
-        let payload = serde_json::to_string(&ev).unwrap_or_else(|_| "{}".into());
-        let sse_ev = Event::default().event(event_name).data(payload);
-        Some((Ok(sse_ev), (rx, tts)))
-    });
-
-    Sse::new(sse_stream).keep_alive(KeepAlive::default())
 }
 
 async fn network_status(State(state): State<AppState>) -> Json<Value> {
